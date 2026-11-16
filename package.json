@@ -1,0 +1,15 @@
+{
+  "name": "linda-cosmeticos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de gestión de inventario para Linda Cosméticos",
+  "scripts": {
+    "db:apply": "node scripts/db-apply.mjs",
+    "db:reset": "node scripts/db-apply.mjs --reset",
+    "db:backup": "node scripts/db-backup.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

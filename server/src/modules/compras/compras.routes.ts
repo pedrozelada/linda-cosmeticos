@@ -1,11 +1,19 @@
+/**
+ * Rutas de compras: solicitud, aprobación, recepción y anulación. Cada
+ * transición es un PATCH sobre la misma compra y exige su permiso: crear para
+ * solicitar, editar para aprobar y recibir, eliminar para anular. La validez
+ * del paso (el estado actual) la decide el servicio.
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { autenticar, autorizar, type PeticionAutenticada } from '../../middlewares/auth.ts';
 import { manejar, leerQuery, validar } from '../../utils/http.ts';
 import * as servicio from './compras.service.ts';
 
+/** Valida el `:id` de la ruta como entero positivo. */
 const esquemaId = z.object({ id: z.coerce.number().int().positive() });
 
+/** Filtros del listado de compras por estado, proveedor, texto y fechas. */
 const esquemaFiltros = z.object({
   estado: z.enum(['pendiente', 'aprobada', 'registrada', 'anulada']).optional(),
   proveedor_id: z.coerce.number().int().positive().optional(),
@@ -16,6 +24,7 @@ const esquemaFiltros = z.object({
   limite: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+/** Solicitud de compra: proveedor y líneas sin productos repetidos. */
 const esquemaCrear = z.object({
   proveedor_id: z.coerce.number().int().positive(),
   observacion: z.string().trim().max(150).optional(),
@@ -37,6 +46,9 @@ export const rutasCompras = Router();
 
 rutasCompras.use(autenticar);
 
+// GET /api/compras — historial paginado. Permiso: compras/ver.
+// Query: `estado`, `proveedor_id`, `q`, `desde`, `hasta`, `pagina`, `limite`.
+// Respuesta: `{ datos, meta }` con la cabecera de cada compra.
 rutasCompras.get(
   '/',
   autorizar('compras', 'ver'),
@@ -57,6 +69,8 @@ rutasCompras.get(
   })
 );
 
+// GET /api/compras/:id — compra con sus líneas. Permiso: compras/ver.
+// Respuesta: `{ datos: compra & { items } }`; 404 si no existe.
 rutasCompras.get(
   '/:id',
   autorizar('compras', 'ver'),
@@ -66,6 +80,9 @@ rutasCompras.get(
   })
 );
 
+// POST /api/compras — solicitud de compra. Permiso: compras/crear.
+// Cuerpo: `{ proveedor_id, observacion?, items: [{ producto_id, cantidad, precio_unitario? }] }`.
+// Respuesta: 201 `{ datos: compra }` en estado `pendiente`.
 rutasCompras.post(
   '/',
   autorizar('compras', 'crear'),
@@ -76,6 +93,8 @@ rutasCompras.post(
   })
 );
 
+// PATCH /api/compras/:id/aprobar — pasa a `aprobada`. Permiso: compras/editar.
+// Sin cuerpo. Respuesta: `{ datos: compra }`; 409 si no estaba pendiente.
 rutasCompras.patch(
   '/:id/aprobar',
   autorizar('compras', 'editar'),
@@ -86,6 +105,9 @@ rutasCompras.patch(
   })
 );
 
+// PATCH /api/compras/:id/recepcion — ingresa la mercadería: suma stock y
+// escribe el kardex. Permiso: compras/editar. Sin cuerpo.
+// Respuesta: `{ datos: compra }` en estado `registrada`.
 rutasCompras.patch(
   '/:id/recepcion',
   autorizar('compras', 'editar'),
@@ -96,6 +118,8 @@ rutasCompras.patch(
   })
 );
 
+// PATCH /api/compras/:id/anular — anula una compra sin mercadería ingresada.
+// Permiso: compras/eliminar. Sin cuerpo. Respuesta: `{ datos: compra }`.
 rutasCompras.patch(
   '/:id/anular',
   autorizar('compras', 'eliminar'),

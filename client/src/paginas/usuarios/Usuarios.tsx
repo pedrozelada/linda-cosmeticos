@@ -1,3 +1,10 @@
+/**
+ * Módulo Usuarios: cuentas con filtros y pestaña de roles/permisos.
+ *
+ * La desactivación exige motivo (mínimo 5 caracteres) y no se ofrece sobre la
+ * propia cuenta; el servidor también la rechaza. La cuenta desactivada no se
+ * borra: conserva su historial y puede reactivarse.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Paginado, Rol, Usuario } from '../../api/tipos.ts';
@@ -7,8 +14,16 @@ import { fechaCorta } from '../../utils/formato.ts';
 import FormularioUsuario from './FormularioUsuario.tsx';
 import MatrizPermisos from './MatrizPermisos.tsx';
 
+/** Claves de las dos pestañas del módulo. */
 type Pestana = 'cuentas' | 'permisos';
 
+/**
+ * Pantalla de usuarios.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: cuentas con sus acciones o la matriz de permisos, más los modales
+ * de alta/edición y de desactivación.
+ */
 export default function Usuarios() {
   const { sesion, puede } = useSesion();
   const [pestana, setPestana] = useState<Pestana>('cuentas');
@@ -27,6 +42,7 @@ export default function Usuarios() {
   const [procesando, setProcesando] = useState(false);
   const [recarga, setRecarga] = useState(0);
 
+  // Retrasa 350 ms la búsqueda y vuelve a la página 1 al cambiarla.
   useEffect(() => {
     const temporizador = setTimeout(() => {
       setQ(busqueda.trim());
@@ -36,6 +52,8 @@ export default function Usuarios() {
     return () => clearTimeout(temporizador);
   }, [busqueda]);
 
+  // Roles para el filtro, el formulario y la pestaña de permisos. Si falla la
+  // consulta, la lista de cuentas sigue funcionando sin filtro por rol.
   useEffect(() => {
     api
       .get<{ datos: Rol[] }>('/roles')
@@ -43,6 +61,8 @@ export default function Usuarios() {
       .catch(() => undefined);
   }, []);
 
+  // Listado paginado: se rehace al cambiar filtros, página o recarga.
+  // La bandera `activo` descarta respuestas viejas.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -73,6 +93,14 @@ export default function Usuarios() {
     };
   }, [q, rolFiltro, estado, pagina, recarga]);
 
+  /**
+   * Activa o desactiva una cuenta.
+   *
+   * Recibe el usuario, el estado nuevo y, al desactivar, el motivo.
+   * El PATCH manda `motivo` solo cuando corresponde; un error del servidor
+   * (por ejemplo, intentar desactivarse a sí mismo) se muestra y no se
+   * recarga la lista.
+   */
   async function cambiarEstado(usuario: Usuario, nuevo: 'activo' | 'inactivo', motivo?: string) {
     setProcesando(true);
     setError(null);

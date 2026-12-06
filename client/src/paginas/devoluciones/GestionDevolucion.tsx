@@ -1,11 +1,27 @@
+/**
+ * Modal de gestión de una devolución: muestra un formulario distinto según la
+ * acción (evaluar, autorizar, rechazar o completar).
+ *
+ * Un solo componente evita cuatro modales casi iguales; lo que cambia es qué
+ * campos se piden y a qué endpoint se envía. El estado de la devolución lo
+ * vuelve a validar el servidor.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Devolucion, Paginado, Producto } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 import { bs } from '../../utils/formato.ts';
 
+/** Pasos que se pueden ejecutar sobre una devolución. */
 export type AccionDevolucion = 'evaluar' | 'autorizar' | 'rechazar' | 'completar';
 
+/**
+ * Props del modal.
+ * - `devolucion`: la fila del listado, con producto, cantidades y montos.
+ * - `accion`: qué paso se va a ejecutar.
+ * - `onCerrar`: cierra sin enviar.
+ * - `onHecho`: recibe el mensaje de éxito para el aviso del listado.
+ */
 interface Props {
   devolucion: Devolucion;
   accion: AccionDevolucion;
@@ -13,6 +29,7 @@ interface Props {
   onHecho: (mensaje: string) => void;
 }
 
+/** Título del modal para cada acción. */
 const TITULOS: Record<AccionDevolucion, string> = {
   evaluar: 'Evaluar la solicitud',
   autorizar: 'Autorizar la devolución',
@@ -20,6 +37,16 @@ const TITULOS: Record<AccionDevolucion, string> = {
   completar: 'Registrar la devolución',
 };
 
+/**
+ * Modal de gestión.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: el formulario de la acción elegida y el resumen de lo que va a
+ * pasar (monto del reembolso, producto del cambio o reingreso de unidades).
+ *
+ * La cantidad nueva del cambio arranca en la cantidad devuelta, que es el
+ * valor que usa el servidor si no se envía otro.
+ */
 export default function GestionDevolucion({ devolucion, accion, onCerrar, onHecho }: Props) {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [resultado, setResultado] = useState('');
@@ -31,6 +58,8 @@ export default function GestionDevolucion({ devolucion, accion, onCerrar, onHech
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // Solo la autorización necesita el catálogo (para elegir el producto del
+  // cambio). Evaluar, rechazar y completar no piden datos extra.
   useEffect(() => {
     if (accion !== 'autorizar') return;
 
@@ -40,6 +69,16 @@ export default function GestionDevolucion({ devolucion, accion, onCerrar, onHech
       .catch(() => undefined);
   }, [accion]);
 
+  /**
+   * Envía el PATCH de la acción elegida.
+   *
+   * Cuerpos por acción:
+   * - evaluar: resultado, `procede` y, solo si no procede, el motivo.
+   * - autorizar: reembolso sin más datos, o cambio con producto y cantidad.
+   * - rechazar: motivo obligatorio.
+   * - completar: sin cuerpo; el servidor reingresa y descuenta stock.
+   * Al terminar llama a `onHecho` con el mensaje que corresponde al resultado.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);

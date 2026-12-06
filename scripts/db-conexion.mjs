@@ -32,6 +32,7 @@ export function cargarEnv() {
   }
 }
 
+/** Lee el access token de Supabase desde .agents/mcp.json (config del servidor MCP). */
 function tokenDeAgentes() {
   const ruta = join(ROOT, '.agents', 'mcp.json');
   if (!existsSync(ruta)) return null;
@@ -46,6 +47,7 @@ function tokenDeAgentes() {
   }
 }
 
+/** Conexión directa con `pg` usando DATABASE_URL (pooler de sesión). */
 async function conectarPg() {
   const cadena = process.env.DATABASE_URL;
 
@@ -85,6 +87,7 @@ async function conectarPg() {
   };
 }
 
+/** Conexión por la Management API de Supabase con un access token. */
 function conectarApi() {
   const token = process.env.SUPABASE_ACCESS_TOKEN || tokenDeAgentes();
   if (!token) {
@@ -121,6 +124,7 @@ function conectarApi() {
   };
 }
 
+/** Elige el modo de conexión según las variables disponibles. */
 export async function conectar() {
   cargarEnv();
   return process.env.DATABASE_URL ? conectarPg() : conectarApi();

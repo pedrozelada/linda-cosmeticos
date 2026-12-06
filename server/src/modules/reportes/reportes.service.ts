@@ -1,15 +1,32 @@
+/**
+ * Servicio de reportes: consultas de agregación sobre ventas, compras e
+ * inventario, y los parámetros configurables del sistema (R7).
+ *
+ * Son consultas de solo lectura: no modifican datos ni stock. Los importes se
+ * convierten a `float8` para que lleguen como número y no como texto (PostgreSQL
+ * devuelve `numeric` como cadena).
+ */
 import { consultar, consultarUno } from '../../db/pool.ts';
 import { ApiError } from '../../utils/errors.ts';
 
+/** Rango de fechas opcional compartido por los reportes. */
 export interface Rango {
   desde?: string;
   hasta?: string;
 }
 
+/** Filtro de fechas exportado para reutilizar; las consultas de este archivo escriben el suyo. */
 const FILTRO_FECHAS = `($1::date is null or fecha >= $1::date)
                    and ($2::date is null or fecha < ($2::date + 1))`;
 
-/** R7.2: ventas agrupadas por día. */
+/**
+ * R7.2: ventas agrupadas por día.
+ *
+ * Recibe: `rango` con `desde` y `hasta` opcionales (ambos inclusive; `hasta`
+ * se compara contra el día completo).
+ * Devuelve: por cada día, cantidad de ventas, total vendido y ticket promedio.
+ * Solo cuenta ventas `registrada`: las anuladas no son ingreso.
+ */
 export async function ventasPorDia(rango: Rango) {
   return consultar(
     `select to_char(v.fecha::date, 'YYYY-MM-DD') as dia,
@@ -26,7 +43,13 @@ export async function ventasPorDia(rango: Rango) {
   );
 }
 
-/** R7.4: productos más vendidos en el período. */
+/**
+ * R7.4: productos más vendidos en el período.
+ *
+ * Recibe: el rango de fechas y `limite` (cuántos productos devolver).
+ * Devuelve: el ranking por cantidad vendida y, como desempate, por monto; cada
+ * fila trae producto, marca, categoría, unidades y total.
+ */
 export async function productosMasVendidos(rango: Rango, limite: number) {
   return consultar(
     `select p.id as producto_id, p.codigo, p.nombre, p.marca, cat.nombre as categoria,
@@ -45,7 +68,14 @@ export async function productosMasVendidos(rango: Rango, limite: number) {
   );
 }
 
-/** R7.3: compras del período con su resumen por estado. */
+/**
+ * R7.3: compras del período con su resumen.
+ *
+ * Recibe: el rango de fechas.
+ * Devuelve: `{ resumen, datos }`; `resumen` trae cantidad, monto total y el
+ * conteo por estado (pendientes, aprobadas, registradas, anuladas) y `datos` el
+ * listado de compras con proveedor y conteo de líneas.
+ */
 export async function compras(rango: Rango) {
   const datos = await consultar(
     `select c.id, c.numero, c.fecha, pr.nombre_empresa as proveedor, c.estado,
@@ -83,7 +113,14 @@ export async function compras(rango: Rango) {
   return { resumen, datos };
 }
 
-/** R7.1: inventario general con valorización. */
+/**
+ * R7.1: inventario general con valorización.
+ *
+ * Devuelve: `{ resumen, porCategoria }`. `resumen` trae productos activos,
+ * unidades, valor a costo, valor a venta, cuántos están bajo el mínimo y cuántos
+ * por vencer; `porCategoria` abre esos totales por categoría.
+ * Solo considera productos activos: lo dado de baja no es inventario vendible.
+ */
 export async function inventario() {
   const resumen = await consultarUno(
     `select count(*)::int as productos,
@@ -116,11 +153,22 @@ export async function inventario() {
   return { resumen: { ...resumen, por_vencer: porVencer[0]?.total ?? 0 }, porCategoria };
 }
 
-/** Trazabilidad de los reportes generados (tabla reporte). */
+/**
+ * Deja constancia de que alguien consultó un reporte (tabla `reporte`).
+ *
+ * Recibe: el `tipo` del reporte (`ventas_por_dia`, `compras`, …) y el usuario.
+ * No devuelve nada: es un registro de trazabilidad, no un dato del reporte.
+ */
 export async function registrar(tipo: string, usuarioId: number) {
   await consultar('insert into reporte (tipo, usuario_id) values ($1, $2)', [tipo, usuarioId]);
 }
 
+/**
+ * Lista los parámetros configurables del sistema.
+ *
+ * Devuelve: `clave`, `valor` y `descripcion` de cada uno, ordenados por clave.
+ * Los usa la pantalla de configuración y varios servicios para leer umbrales.
+ */
 export async function listarParametros() {
   return consultar(
     'select clave, valor, descripcion from parametro order by clave'
@@ -129,7 +177,15 @@ export async function listarParametros() {
 
 const CLAVES_NUMERICAS = ['stock_minimo_defecto', 'dias_alerta_vencimiento', 'plazo_devolucion_dias'];
 
-/** R7.6: parámetros configurables del sistema. */
+/**
+ * R7.6: actualiza un parámetro del sistema.
+ *
+ * Recibe: la `clave` y el `valor` nuevo en texto.
+ * Devuelve: el parámetro actualizado.
+ * Lanza: 404 si la clave no existe y 400 `VALOR_INVALIDO` si es un parámetro
+ * numérico y el valor no es un entero (evita dejar, por ejemplo, un plazo de
+ * devolución que después no se pueda interpretar).
+ */
 export async function actualizarParametro(clave: string, valor: string) {
   const parametro = await consultarUno<{ clave: string }>(
     'select clave from parametro where clave = $1',

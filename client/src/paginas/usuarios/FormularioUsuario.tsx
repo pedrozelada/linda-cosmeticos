@@ -1,8 +1,22 @@
+/**
+ * Formulario de alta/edición de usuario en un modal: datos de contacto, rol y
+ * contraseña (opcional al editar).
+ *
+ * El nombre de usuario es la identidad con la que se inicia sesión: al editar
+ * se muestra deshabilitado y el backend no lo acepta en el PUT.
+ */
 import { useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Rol, Usuario } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 
+/**
+ * Props del formulario.
+ * - `usuario`: la cuenta a editar o `null` para crear una nueva.
+ * - `roles`: lista ya cargada por la pantalla de usuarios.
+ * - `onCerrar`: cierra sin guardar.
+ * - `onGuardado`: recibe el mensaje de confirmación.
+ */
 interface Props {
   usuario: Usuario | null;
   roles: Rol[];
@@ -10,6 +24,12 @@ interface Props {
   onGuardado: (mensaje: string) => void;
 }
 
+/**
+ * Formulario de usuario.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: el modal con los datos, el rol y la contraseña.
+ */
 export default function FormularioUsuario({ usuario, roles, onCerrar, onGuardado }: Props) {
   const editando = Boolean(usuario);
   const [nombre, setNombre] = useState(usuario?.nombre ?? '');
@@ -21,6 +41,13 @@ export default function FormularioUsuario({ usuario, roles, onCerrar, onGuardado
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  /**
+   * Crea o actualiza la cuenta.
+   *
+   * Al crear manda todos los campos, contraseña incluida. Al editar omite la
+   * contraseña si el campo quedó vacío, para no reemplazarla por accidente, y
+   * no envía `usuario`. Los contactos vacíos se omiten.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);

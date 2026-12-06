@@ -1,3 +1,11 @@
+/**
+ * Existencias: listado paginado del inventario con filtros y ajuste de stock
+ * mínimo/ubicación.
+ *
+ * Las unidades no se editan desde acá: el modal solo cambia el mínimo y la
+ * ubicación, y remite a Ingreso de mercadería para sumar stock con su
+ * movimiento de kardex.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Categoria, ItemInventario, Paginado } from '../../api/tipos.ts';
@@ -5,12 +13,23 @@ import { Aviso, Modal, Paginacion, SinResultados } from '../../componentes/ui.ts
 import { useSesion } from '../../sesion/contexto.tsx';
 import { bs, fechaCorta, numero } from '../../utils/formato.ts';
 
+/**
+ * Estado del modal de ajuste.
+ * - `item`: la fila tal como vino de la API (incluye stock actual y precio).
+ * - `stockMinimo` y `ubicacion`: valores en texto mientras se editan.
+ */
 interface Ajuste {
   item: ItemInventario;
   stockMinimo: string;
   ubicacion: string;
 }
 
+/**
+ * Pestaña de existencias.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: filtros, tabla con el estado de stock y el modal de ajuste.
+ */
 export default function Existencias() {
   const { puede } = useSesion();
   const [busqueda, setBusqueda] = useState('');
@@ -27,6 +46,7 @@ export default function Existencias() {
   const [guardando, setGuardando] = useState(false);
   const [recarga, setRecarga] = useState(0);
 
+  // Retrasa 350 ms la búsqueda y vuelve a la página 1 al cambiarla.
   useEffect(() => {
     const temporizador = setTimeout(() => {
       setQ(busqueda.trim());
@@ -36,6 +56,7 @@ export default function Existencias() {
     return () => clearTimeout(temporizador);
   }, [busqueda]);
 
+  // Categorías para el filtro. Si falla, el listado sigue andando sin filtro.
   useEffect(() => {
     api
       .get<{ datos: Categoria[] }>('/categorias')
@@ -43,6 +64,8 @@ export default function Existencias() {
       .catch(() => undefined);
   }, []);
 
+  // Listado paginado: se rehace al cambiar filtros, página o recarga.
+  // La bandera `activo` descarta respuestas viejas.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -73,6 +96,13 @@ export default function Existencias() {
     };
   }, [q, categoria, soloBajoStock, pagina, recarga]);
 
+  /**
+   * Guarda el ajuste del modal.
+   *
+   * Envía solo `stock_minimo` y `ubicacion` (vacía se manda como `null`). El
+   * stock actual no viaja: el servidor lo rechazaría o lo ignoraría porque
+   * las unidades solo cambian por kardex.
+   */
   async function guardarAjuste(evento: FormEvent) {
     evento.preventDefault();
     if (!ajuste) return;

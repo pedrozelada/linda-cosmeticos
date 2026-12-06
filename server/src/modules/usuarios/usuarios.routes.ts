@@ -1,11 +1,21 @@
+/**
+ * Rutas de usuarios: cuentas, edición y cambio de estado. Desactivar exige
+ * motivo y no se permite desactivar la propia cuenta.
+ *
+ * Leer pide `usuarios/ver`; crear, `usuarios/crear`; editar y cambiar estado,
+ * `usuarios/editar`. La contraseña se valida solo por longitud: no se guarda ni
+ * se devuelve nunca en claro.
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { autenticar, autorizar, type PeticionAutenticada } from '../../middlewares/auth.ts';
 import { manejar, leerQuery, validar } from '../../utils/http.ts';
 import * as servicio from './usuarios.service.ts';
 
+/** Valida el `:id` de la ruta como entero positivo. */
 const esquemaId = z.object({ id: z.coerce.number().int().positive() });
 
+/** Filtros del listado de usuarios. */
 const esquemaFiltros = z.object({
   q: z.string().trim().max(60).optional(),
   rol_id: z.coerce.number().int().positive().optional(),
@@ -36,6 +46,7 @@ const esquemaActualizar = z.object({
   rol_id: z.coerce.number().int().positive().optional(),
 });
 
+/** Cambio de estado; `inactivo` obliga a indicar el motivo. */
 const esquemaEstado = z
   .object({
     estado: z.enum(['activo', 'inactivo']),
@@ -50,6 +61,9 @@ export const rutasUsuarios = Router();
 
 rutasUsuarios.use(autenticar);
 
+// GET /api/usuarios — listado paginado, activos primero.
+// Permiso: usuarios/ver. Query: `q`, `rol_id`, `estado`, `pagina`, `limite`.
+// Respuesta: `{ datos: UsuarioDto[], meta: {...} }`.
 rutasUsuarios.get(
   '/',
   autorizar('usuarios', 'ver'),
@@ -68,6 +82,8 @@ rutasUsuarios.get(
   })
 );
 
+// GET /api/usuarios/:id — ficha con su rol. Permiso: usuarios/ver.
+// Respuesta: `{ datos: UsuarioDto }`; 404 si no existe.
 rutasUsuarios.get(
   '/:id',
   autorizar('usuarios', 'ver'),
@@ -77,6 +93,9 @@ rutasUsuarios.get(
   })
 );
 
+// POST /api/usuarios — alta de cuenta. Permiso: usuarios/crear.
+// Cuerpo: `{ nombre, usuario, contrasena, email?, telefono?, rol_id }`.
+// Respuesta: 201 `{ datos: UsuarioDto }`; 409 si el usuario se repite.
 rutasUsuarios.post(
   '/',
   autorizar('usuarios', 'crear'),
@@ -87,6 +106,9 @@ rutasUsuarios.post(
   })
 );
 
+// PUT /api/usuarios/:id — edición parcial (incluye contraseña si llega).
+// Permiso: usuarios/editar. Cuerpo: `{ nombre?, contrasena?, email?,
+// telefono?, rol_id? }`. Respuesta: `{ datos: UsuarioDto }`.
 rutasUsuarios.put(
   '/:id',
   autorizar('usuarios', 'editar'),
@@ -98,6 +120,10 @@ rutasUsuarios.put(
   })
 );
 
+// PATCH /api/usuarios/:id/estado — activa o desactiva la cuenta.
+// Permiso: usuarios/editar. Cuerpo: `{ estado, motivo? }` (motivo obligatorio
+// al desactivar). Respuesta: `{ datos: UsuarioDto }`; 400 si se desactiva a sí
+// mismo o falta el motivo.
 rutasUsuarios.patch(
   '/:id/estado',
   autorizar('usuarios', 'editar'),

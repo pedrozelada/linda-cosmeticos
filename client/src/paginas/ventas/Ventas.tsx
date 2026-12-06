@@ -1,3 +1,10 @@
+/**
+ * Módulo Ventas: historial con filtros y pestaña de nueva venta.
+ *
+ * La anulación se confirma en un modal porque es irreversible desde la
+ * interfaz: el servidor devuelve el stock al inventario y anula la factura.
+ * La venta no se borra; queda en estado `anulada`.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Paginado, VentaResumen } from '../../api/tipos.ts';
@@ -7,8 +14,19 @@ import { bs, fechaHora } from '../../utils/formato.ts';
 import DetalleVenta from './DetalleVenta.tsx';
 import NuevaVenta from './NuevaVenta.tsx';
 
+/** Claves de las dos pestañas del módulo. */
 type Pestana = 'historial' | 'nueva';
 
+/**
+ * Historial de ventas y acceso al punto de venta.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: pestañas, filtros, tabla con paginador, el detalle en modal y la
+ * confirmación de anulación.
+ *
+ * La pestaña "Nueva venta" y el botón de anular se ocultan sin permiso; el
+ * backend igual rechaza la operación si se intenta por otro camino.
+ */
 export default function Ventas() {
   const { puede } = useSesion();
   const [pestana, setPestana] = useState<Pestana>('historial');
@@ -28,6 +46,7 @@ export default function Ventas() {
   const [procesando, setProcesando] = useState(false);
   const [recarga, setRecarga] = useState(0);
 
+  // Retrasa 350 ms la búsqueda y vuelve a la página 1 al cambiarla.
   useEffect(() => {
     const temporizador = setTimeout(() => {
       setQ(busqueda.trim());
@@ -37,6 +56,8 @@ export default function Ventas() {
     return () => clearTimeout(temporizador);
   }, [busqueda]);
 
+  // Historial paginado: se rehace al cambiar filtros, página o recarga.
+  // La bandera `activo` descarta respuestas viejas si los filtros cambiaron.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -69,6 +90,13 @@ export default function Ventas() {
     };
   }, [q, estado, modalidad, desde, hasta, pagina, recarga]);
 
+  /**
+   * Anula la venta confirmada en el modal.
+   *
+   * Envía el PATCH sin cuerpo; el servidor decide si se puede anular (solo
+   * ventas `registrada`), reintegra el stock y anula la factura. Después del
+   * aviso se recarga el historial para ver el estado nuevo.
+   */
   async function confirmarAnulacion() {
     if (!anular) return;
 

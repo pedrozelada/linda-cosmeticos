@@ -121,8 +121,9 @@ create table inventario (
 );
 
 -- ------------------------------------------------------------
--- Compras (R4)
+-- Compras (R4) y numeración de comprobantes
 -- ------------------------------------------------------------
+-- Compras, ventas, facturas y devoluciones se numeran desde 1001.
 create sequence compra_numero_seq     start 1001;
 create sequence venta_numero_seq      start 1001;
 create sequence factura_numero_seq    start 1001;
@@ -269,6 +270,7 @@ create index idx_movimiento_producto  on movimiento_inventario (producto_id, fec
 -- ------------------------------------------------------------
 -- Fecha de actualización automática
 -- ------------------------------------------------------------
+-- Trigger compartido: pone actualizado_en = now() en cada update.
 create or replace function fn_actualizado_en() returns trigger
 language plpgsql as $$
 begin

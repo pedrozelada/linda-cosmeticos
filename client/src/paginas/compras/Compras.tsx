@@ -1,3 +1,11 @@
+/**
+ * Módulo Compras: listado con filtros y las transiciones de estado (aprobar,
+ * recibir y anular), cada una con su confirmación.
+ *
+ * Qué acciones se ofrecen depende del estado de la compra y del permiso: la
+ * interfaz no deja llegar a un paso inválido, pero la validación real (y el
+ * mensaje de error) vienen del servidor.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { CompraDetalle, CompraResumen, Paginado, Proveedor } from '../../api/tipos.ts';
@@ -7,6 +15,11 @@ import { bs, fechaCorta } from '../../utils/formato.ts';
 import DetalleCompra from './DetalleCompra.tsx';
 import NuevaCompra from './NuevaCompra.tsx';
 
+/**
+ * Nombre y color de cada estado de compra.
+ * El estado `registrada` de la API se muestra como "Recibida", que es lo que
+ * significa para quien usa el sistema.
+ */
 const ESTADOS: Array<{ valor: string; nombre: string; estilo: string }> = [
   { valor: 'pendiente', nombre: 'Pendiente', estilo: 'etiqueta--aviso' },
   { valor: 'aprobada', nombre: 'Aprobada', estilo: 'etiqueta--neutra' },
@@ -14,8 +27,16 @@ const ESTADOS: Array<{ valor: string; nombre: string; estilo: string }> = [
   { valor: 'anulada', nombre: 'Anulada', estilo: 'etiqueta--alerta' },
 ];
 
+/** Acción pendiente de confirmar sobre una compra, con la fila que la originó. */
 type Accion = { tipo: 'aprobar' | 'recepcion' | 'anular'; compra: CompraResumen };
 
+/**
+ * Listado y gestión de compras.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: filtros, tabla con acciones, el detalle en modal, el alta de
+ * solicitud y la confirmación de la transición elegida.
+ */
 export default function Compras() {
   const { puede } = useSesion();
   const [estado, setEstado] = useState('');
@@ -34,6 +55,8 @@ export default function Compras() {
   const [procesando, setProcesando] = useState(false);
   const [recarga, setRecarga] = useState(0);
 
+  // Proveedores para el filtro del listado y para el modal de alta. Si la
+  // consulta falla, el listado sigue funcionando sin ese filtro.
   useEffect(() => {
     api
       .get<{ datos: Proveedor[] }>('/proveedores')
@@ -41,6 +64,8 @@ export default function Compras() {
       .catch(() => undefined);
   }, []);
 
+  // Listado paginado: se rehace al cambiar filtros, página o recarga.
+  // La bandera `activo` descarta la respuesta de una petición vieja.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -72,6 +97,14 @@ export default function Compras() {
     };
   }, [estado, proveedor, desde, hasta, pagina, recarga]);
 
+  /**
+   * Ejecuta la transición confirmada en el modal.
+   *
+   * Arma la ruta según el tipo (aprobar, recepcion, anular) y hace el PATCH
+   * sin cuerpo. El mensaje de éxito describe el efecto real: la recepción suma
+   * stock y kardex; la anulación solo cambia el estado. Si el servidor rechaza
+   * el paso, se muestra su mensaje y la compra queda como estaba.
+   */
   async function ejecutar() {
     if (!accion) return;
 
@@ -102,6 +135,7 @@ export default function Compras() {
     }
   }
 
+  /** Estilo y nombre del estado para la tabla, con respaldo si llega uno nuevo. */
   const estiloEstado = (valor: string) => ESTADOS.find((item) => item.valor === valor)?.estilo ?? 'etiqueta--neutra';
   const nombreEstado = (valor: string) => ESTADOS.find((item) => item.valor === valor)?.nombre ?? valor;
 

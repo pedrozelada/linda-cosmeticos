@@ -1,9 +1,19 @@
+/**
+ * Servicio de usuarios: cuentas con contraseña cifrada (bcrypt), rol y baja
+ * lógica mediante la columna `estado`.
+ *
+ * La contraseña nunca sale de este archivo: se cifra al crear o cambiar y el
+ * DTO solo expone los datos de la cuenta. Desactivar no borra: guarda fecha y
+ * motivo, y `cargarSesion` corta el acceso en la siguiente petición.
+ */
 import bcrypt from 'bcryptjs';
 import { consultar, consultarUno } from '../../db/pool.ts';
 import { ApiError } from '../../utils/errors.ts';
 
+/** Rondas de bcrypt usadas al cifrar contraseñas. */
 const COSTO_BCRYPT = 10;
 
+/** Usuario con los datos de su rol, tal como sale de `SELECCION`. */
 interface FilaUsuario {
   id: number;
   nombre: string;
@@ -20,6 +30,7 @@ interface FilaUsuario {
   rol_nombre: string;
 }
 
+/** Usuario expuesto a la interfaz (sin contraseña). */
 export interface UsuarioDto {
   id: number;
   nombre: string;
@@ -34,6 +45,7 @@ export interface UsuarioDto {
   rol: { id: number; codigo: string; nombre: string };
 }
 
+/** Filtros del listado de usuarios. */
 export interface FiltrosUsuarios {
   q?: string;
   rolId?: number;
@@ -42,6 +54,7 @@ export interface FiltrosUsuarios {
   limite: number;
 }
 
+/** Datos de entrada para crear un usuario. */
 export interface DatosUsuario {
   nombre: string;
   usuario: string;
@@ -51,10 +64,12 @@ export interface DatosUsuario {
   rol_id: number;
 }
 
+/** Forma mínima de un error de PostgreSQL para detectar una FK inválida. */
 interface ErrorConCodigo {
   code?: string;
 }
 
+/** Consulta base de usuario + rol; los filtros agregan el `where`. */
 const SELECCION = `
   select u.id, u.nombre, u.usuario, u.email, u.telefono, u.estado,
          u.fecha_desactivacion, u.motivo_desactivacion, u.creado_en, u.actualizado_en,
@@ -62,6 +77,7 @@ const SELECCION = `
     from usuario u
     join rol r on r.id = u.rol_id`;
 
+/** Convierte la fila al DTO y normaliza el estado a activo/inactivo. */
 function aUsuario(fila: FilaUsuario): UsuarioDto {
   return {
     id: fila.id,
@@ -78,6 +94,7 @@ function aUsuario(fila: FilaUsuario): UsuarioDto {
   };
 }
 
+/** Arma el `where` parametrizado del listado. */
 function condicionesDeFiltro(filtros: FiltrosUsuarios) {
   return {
     where: `($1::text is null or u.nombre ilike $1 or u.usuario ilike $1 or coalesce(u.email, '') ilike $1)
@@ -91,6 +108,13 @@ function condicionesDeFiltro(filtros: FiltrosUsuarios) {
   };
 }
 
+/**
+ * Lista usuarios con los activos primero.
+ *
+ * Recibe: `filtros` con `q` (nombre, usuario o email), rol, estado y paginación.
+ * Devuelve: `{ datos, meta }` con los usuarios ya convertidos a DTO. El orden
+ * pone primero a los activos para que los inactivos no tapen la lista.
+ */
 export async function listar(filtros: FiltrosUsuarios) {
   const { where, parametros } = condicionesDeFiltro(filtros);
   const desplazamiento = (filtros.pagina - 1) * filtros.limite;
@@ -120,6 +144,13 @@ export async function listar(filtros: FiltrosUsuarios) {
   };
 }
 
+/**
+ * Devuelve un usuario con su rol.
+ *
+ * Recibe: el id.
+ * Devuelve: el usuario convertido a DTO (sin contraseña).
+ * Lanza: 404 `USUARIO_NO_ENCONTRADO`.
+ */
 export async function obtener(id: number): Promise<UsuarioDto> {
   const fila = await consultarUno<FilaUsuario>(`${SELECCION} where u.id = $1`, [id]);
 
@@ -130,6 +161,16 @@ export async function obtener(id: number): Promise<UsuarioDto> {
   return aUsuario(fila);
 }
 
+/**
+ * Crea un usuario.
+ *
+ * Recibe: nombre, usuario, contraseña en texto plano, contactos opcionales y el
+ * rol.
+ * Devuelve: el usuario creado, ya releído con su rol.
+ * Lanza: 409 `USUARIO_DUPLICADO` si el nombre de usuario ya existe (sin
+ * distinguir mayúsculas) y 400 `ROL_INVALIDO` si la foránea del rol no existe.
+ * La contraseña se cifra con bcrypt antes de guardarla.
+ */
 export async function crear(datos: DatosUsuario): Promise<UsuarioDto> {
   const existe = await consultarUno<{ id: number }>(
     'select id from usuario where lower(usuario) = lower($1)',
@@ -167,6 +208,17 @@ export async function crear(datos: DatosUsuario): Promise<UsuarioDto> {
   }
 }
 
+/**
+ * Actualiza los datos de un usuario.
+ *
+ * Recibe: el id y un objeto parcial; la contraseña solo se recifra si llega.
+ * Devuelve: el usuario releído.
+ * Lanza: 404 si no existe, 400 `SIN_CAMBIOS` si no vino nada y 400
+ * `ROL_INVALIDO` si el rol indicado no existe.
+ *
+ * El nombre de usuario no se puede cambiar por esta vía: el esquema de la ruta
+ * lo excluye para no romper la identidad con la que la persona inicia sesión.
+ */
 export async function actualizar(
   id: number,
   cambios: Partial<Omit<DatosUsuario, 'usuario'>> & { usuario?: string }
@@ -211,6 +263,21 @@ export async function actualizar(
   return obtener(id);
 }
 
+/**
+ * Activa o desactiva una cuenta.
+ *
+ * Recibe: el id, el estado nuevo, el motivo (obligatorio al desactivar) y el id
+ * de la sesión que hace el cambio.
+ * Devuelve: el usuario con el estado nuevo.
+ * Lanza: 400 `OPERACION_NO_PERMITIDA` si intenta desactivar su propia cuenta
+ * (cortaría la sesión con la que está trabajando), 400 `MOTIVO_REQUERIDO` si
+ * falta el motivo
+ * y 404 si el usuario no existe.
+ *
+ * R1.4.1 y R1.4.2: la fecha y el motivo quedan guardados, y al reactivar se
+ * limpian. El acceso se corta en la siguiente petición porque `cargarSesion`
+ * revisa el estado.
+ */
 export async function cambiarEstado(
   id: number,
   estado: 'activo' | 'inactivo',

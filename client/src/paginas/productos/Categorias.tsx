@@ -1,3 +1,10 @@
+/**
+ * Pestaña de categorías: listado con la cantidad de productos de cada una y
+ * alta/edición en un modal.
+ *
+ * No hay borrado: una categoría con productos no se puede eliminar sin dejar
+ * productos huérfanos, así que la pantalla solo crea y renombra.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Categoria } from '../../api/tipos.ts';
@@ -5,12 +12,23 @@ import { Aviso, Modal, SinResultados } from '../../componentes/ui.tsx';
 import { useSesion } from '../../sesion/contexto.tsx';
 import { numero } from '../../utils/formato.ts';
 
+/**
+ * Datos del modal.
+ * `id` en `null` significa alta; con un número, edición de esa categoría.
+ * Los campos son texto porque así los edita el usuario.
+ */
 interface Formulario {
   id: number | null;
   nombre: string;
   descripcion: string;
 }
 
+/**
+ * Pestaña de categorías.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: la tabla, el botón de alta y el modal de edición.
+ */
 export default function Categorias() {
   const { puede } = useSesion();
   const [datos, setDatos] = useState<Categoria[]>([]);
@@ -20,6 +38,12 @@ export default function Categorias() {
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  /**
+   * Vuelve a pedir el listado completo de categorías.
+   *
+   * No pagina: el catálogo de categorías es chico y la pantalla muestra todas.
+   * También se usa como `useEffect` inicial.
+   */
   function cargar() {
     setCargando(true);
     api
@@ -31,6 +55,15 @@ export default function Categorias() {
 
   useEffect(cargar, []);
 
+  /**
+   * Crea o actualiza la categoría.
+   *
+   * Recibe el evento del formulario y lo cancela.
+   * Envía el nombre y la descripción (vacía se omite, para no borrar la
+   * existente en una edición) y, al terminar, cierra el modal y recarga.
+   * Los errores de la API (nombre repetido) se muestran en el aviso de la
+   * pestaña sin cerrar el modal.
+   */
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
     if (!formulario) return;

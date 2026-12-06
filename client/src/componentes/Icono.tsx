@@ -1,5 +1,13 @@
+/**
+ * Icono SVG de la interfaz: cada nombre del dominio corresponde a un trazo
+ * definido aquí, así los módulos solo guardan el nombre y no markup.
+ *
+ * Es un componente sin estado ni dependencias: dibuja un `path` dentro de un
+ * `viewBox` de 24×24 y hereda el color del texto.
+ */
 import type { NombreIcono } from '../dominio/modulos.ts';
 
+/** Trazos (atributo `d`) de cada icono, dibujados en una grilla de 24×24. */
 const TRAZOS: Record<NombreIcono, string> = {
   panel: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   productos: 'M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9',
@@ -15,11 +23,23 @@ const TRAZOS: Record<NombreIcono, string> = {
   dinero: 'M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
 };
 
+/**
+ * Props del icono.
+ * - `nombre`: cuál de los trazos de `TRAZOS` se dibuja.
+ * - `tamano`: lado en píxeles; por defecto 20, que es el tamaño del menú.
+ */
 interface Props {
   nombre: NombreIcono;
   tamano?: number;
 }
 
+/**
+ * Dibuja el icono con el color del texto (`currentColor`).
+ *
+ * Recibe: `nombre` y `tamano` (ver `Props`).
+ * Renderiza: el SVG. Va con `aria-hidden` porque siempre acompaña a un texto
+ * que ya nombra la acción; así el lector de pantalla no lo lee dos veces.
+ */
 export function Icono({ nombre, tamano = 20 }: Props) {
   return (
     <svg

@@ -1,8 +1,22 @@
+/**
+ * Estructura visual de la aplicación: barra lateral con los módulos
+ * permitidos, cabecera con usuario/rol y el contenido de la ruta hija.
+ *
+ * Es solo presentación: no pide datos ni decide permisos más allá de filtrar
+ * el menú. Las rutas y el control de acceso están en `App`.
+ */
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { MODULOS } from '../dominio/modulos.ts';
 import { useSesion } from '../sesion/contexto.tsx';
 import { Icono } from './Icono.tsx';
 
+/**
+ * Iniciales del nombre para el avatar de la cabecera.
+ *
+ * Recibe: el nombre completo.
+ * Devuelve: hasta dos iniciales en mayúscula (`Linda Pérez` → `LP`); si el
+ * nombre viene vacío, devuelve una cadena vacía.
+ */
 function iniciales(nombre: string): string {
   return nombre
     .split(' ')
@@ -12,10 +26,22 @@ function iniciales(nombre: string): string {
     .join('');
 }
 
+/**
+ * Marco de las pantallas con sesión.
+ *
+ * Recibe los datos de `useSesion` (no tiene props).
+ * Renderiza: barra lateral, cabecera y el `Outlet` con la página activa.
+ *
+ * El menú se filtra por permiso de consulta y el título de la cabecera se
+ * busca por prefijo de ruta, para que las subrutas (`/productos/...`) sigan
+ * mostrando el módulo al que pertenecen.
+ */
 export default function Layout() {
   const { sesion, cerrarSesion } = useSesion();
   const ubicacion = useLocation();
 
+  // Solo los módulos visibles para el rol; `puede` no se usa acá para poder
+  // filtrar una sola vez y reutilizar la lista en el título.
   const modulos = MODULOS.filter((modulo) => sesion?.permisos?.[modulo.clave]?.ver);
   const actual = modulos.find((modulo) => ubicacion.pathname.startsWith(modulo.ruta));
 

@@ -1,9 +1,14 @@
+/**
+ * Detalle de una compra en un modal: datos de gestión, líneas y total.
+ * Es de solo lectura; las transiciones se hacen desde el listado.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { CompraDetalle } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 import { bs, fechaHora } from '../../utils/formato.ts';
 
+/** Nombre legible de cada estado; `registrada` se muestra como "Recibida". */
 const NOMBRE_ESTADO: Record<string, string> = {
   pendiente: 'Pendiente',
   aprobada: 'Aprobada',
@@ -11,11 +16,23 @@ const NOMBRE_ESTADO: Record<string, string> = {
   anulada: 'Anulada',
 };
 
+/**
+ * Props del detalle.
+ * - `compraId`: id de la compra a pedir.
+ * - `onCerrar`: cierra el modal.
+ */
 interface Props {
   compraId: number;
   onCerrar: () => void;
 }
 
+/**
+ * Carga y muestra una compra.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: estado, responsables, fechas, líneas y total; mientras carga
+ * muestra un texto y, si falla, el error de la API.
+ */
 export default function DetalleCompra({ compraId, onCerrar }: Props) {
   const [compra, setCompra] = useState<CompraDetalle | null>(null);
   const [error, setError] = useState<string | null>(null);

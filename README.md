@@ -56,4 +56,7 @@ database/   esquema, vistas, datos de ejemplo y respaldos
 scripts/    utilidades de conexión, aplicación y respaldo
 ```
 
+Cómo está armado el sistema (diagramas de capas, flujos y responsabilidad de cada carpeta):
+`docs/ARQUITECTURA.md`.
+
 Documentación de la base: `database/README.md`.

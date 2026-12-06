@@ -1,8 +1,18 @@
+/**
+ * Servicio de devoluciones: valida el plazo y las unidades, y al completar
+ * reingresa el producto (y descuenta el cambio) dentro de una transacción.
+ *
+ * Es el flujo más largo del sistema porque mezcla política (el plazo sale de
+ * `parametro`), control de cantidades (nunca se devuelve más de lo vendido) y
+ * dos movimientos de stock opuestos: entra lo devuelto y, si hay cambio, sale
+ * el producto nuevo.
+ */
 import { consultar, consultarUno, transaccion } from '../../db/pool.ts';
 import { redondear } from '../../utils/dinero.ts';
 import { ApiError } from '../../utils/errors.ts';
 import type { devolucion_estado, devolucion_tipo } from '../../tipos/bd.ts';
 
+/** Filtros del listado de devoluciones. */
 export interface FiltrosDevoluciones {
   estado?: devolucion_estado;
   desde?: string;
@@ -12,6 +22,7 @@ export interface FiltrosDevoluciones {
   limite: number;
 }
 
+/** Datos de entrada para solicitar una devolución. */
 export interface DatosDevolucion {
   venta_id: number;
   detalle_venta_id: number;
@@ -19,18 +30,21 @@ export interface DatosDevolucion {
   motivo: string;
 }
 
+/** Resultado de evaluar la solicitud. */
 export interface Evaluacion {
   resultado_evaluacion: string;
   procede: boolean;
   motivo_rechazo?: string;
 }
 
+/** Forma de resolver la devolución: reembolso o cambio. */
 export interface Autorizacion {
   tipo_operacion: devolucion_tipo;
   producto_nuevo_id?: number;
   cantidad_nueva?: number;
 }
 
+/** Consulta base con la venta, el producto, el cambio y los usuarios intervinientes. */
 const CABECERA = `
   select d.id, d.numero, d.fecha, d.estado, d.motivo, d.cantidad,
          d.tipo_operacion, d.cantidad_nueva, d.resultado_evaluacion, d.motivo_rechazo,
@@ -53,6 +67,14 @@ const CABECERA = `
     left join usuario ue     on ue.id = d.usuario_evalua_id
     left join usuario ua     on ua.id = d.usuario_autoriza_id`;
 
+/**
+ * Lista devoluciones con filtros y paginación.
+ *
+ * Recibe: `filtros` con estado, rango de fechas, venta de origen y paginación.
+ * Devuelve: `{ datos, meta }`; cada fila trae la venta, el cliente, el producto
+ * devuelto, el producto del cambio si lo hay, los importes y los usuarios que
+ * intervinieron en cada paso.
+ */
 export async function listar(filtros: FiltrosDevoluciones) {
   const where = `($1::devolucion_estado is null or d.estado = $1)
              and ($2::date is null or d.fecha >= $2::date)
@@ -88,6 +110,15 @@ export async function listar(filtros: FiltrosDevoluciones) {
   };
 }
 
+/**
+ * Devuelve una devolución con todas sus relaciones.
+ *
+ * Recibe: el id.
+ * Devuelve: la fila de `CABECERA` (venta, cliente, producto, cambio, usuarios y
+ * fechas de cada paso).
+ * Lanza: 404 `DEVOLUCION_NO_ENCONTRADA`. Los pasos siguientes lo usan para leer
+ * el estado y los datos ya calculados.
+ */
 export async function obtener(id: number) {
   const fila = await consultarUno(`${CABECERA} where d.id = $1`, [id]);
 
@@ -98,7 +129,20 @@ export async function obtener(id: number) {
   return fila;
 }
 
-/** R6.1: solicitud de devolución dentro del plazo configurado. */
+/**
+ * R6.1: registra la solicitud de devolución.
+ *
+ * Recibe: `datos` (venta, línea, cantidad y motivo) y el `usuarioId` que la
+ * pide.
+ * Devuelve: la devolución creada en estado `pendiente`.
+ * Lanza: 404 si la venta no existe, 409 si está anulada, 400 `DETALLE_INVALIDO`
+ * si la línea no pertenece a esa venta, `FUERA_DE_PLAZO` si pasó el plazo de
+ * `plazo_devolucion_dias` y `CANTIDAD_EXCEDIDA` si pide más unidades de las que
+ * quedan sin devolver (se descuentan las devoluciones vigentes).
+ *
+ * El plazo se calcula en la base (`now()` contra la fecha de la venta) para no
+ * depender del reloj del servidor de aplicación.
+ */
 export async function crear(datos: DatosDevolucion, usuarioId: number) {
   const venta = await consultarUno<{ id: number; numero: number; fecha: Date; estado: string }>(
     'select id, numero, fecha, estado from venta where id = $1',
@@ -177,7 +221,15 @@ export async function crear(datos: DatosDevolucion, usuarioId: number) {
   return obtener(fila!.id);
 }
 
-/** R6.2: evaluación de la solicitud. */
+/**
+ * R6.2: evalúa la solicitud.
+ *
+ * Recibe: el id, `{ resultado_evaluacion, procede, motivo_rechazo? }` y el
+ * `usuarioId` que evalúa.
+ * Devuelve: la devolución en `evaluada` si procede o en `rechazada` si no.
+ * Lanza: 409 si no estaba `pendiente` y 400 `MOTIVO_REQUERIDO` si no procede y
+ * no se explicó el motivo.
+ */
 export async function evaluar(id: number, datos: Evaluacion, usuarioId: number) {
   const devolucion = (await obtener(id)) as { estado: devolucion_estado };
 
@@ -210,7 +262,20 @@ export async function evaluar(id: number, datos: Evaluacion, usuarioId: number) 
   return obtener(id);
 }
 
-/** R6.3: autorización del reembolso o del cambio. */
+/**
+ * R6.3: autoriza cómo se resuelve la devolución.
+ *
+ * Recibe: el id, `{ tipo_operacion, producto_nuevo_id?, cantidad_nueva? }` y el
+ * `usuarioId` que autoriza.
+ * Devuelve: la devolución en `autorizada`, con el tipo de operación, el producto
+ * del cambio y el monto de reembolso ya calculado.
+ * Lanza: 409 si no estaba `evaluada`, 400 si el cambio no indica producto o el
+ * producto no existe o está dado de baja.
+ *
+ * El monto del reembolso se calcula con el precio unitario de la venta original
+ * por la cantidad devuelta; si es un cambio no se mueve dinero, solo quedan
+ * registradas las unidades nuevas (por defecto, las mismas que se devuelven).
+ */
 export async function autorizar(id: number, datos: Autorizacion, usuarioId: number) {
   const devolucion = (await obtener(id)) as {
     estado: devolucion_estado;
@@ -269,7 +334,20 @@ export async function autorizar(id: number, datos: Autorizacion, usuarioId: numb
   return obtener(id);
 }
 
-/** R6.4: registro final: reingreso del producto devuelto y entrega del cambio. */
+/**
+ * R6.4: cierra la devolución y ajusta el inventario.
+ *
+ * Recibe: el id y el `usuarioId` que registra.
+ * Devuelve: la devolución en `completada`, con fecha de registro y comprobante
+ * `DEV-<número>`.
+ * Lanza: 409 si no estaba `autorizada` o si no hay stock del producto del
+ * cambio; en ese caso la transacción revierte también el reingreso.
+ *
+ * En una sola transacción: suma las unidades devueltas al producto original
+ * (`devolucion_entrada`) y, si es cambio, bloquea y descuenta el producto nuevo
+ * (`devolucion_salida`). Ambos movimientos quedan en el kardex con el saldo
+ * resultante.
+ */
 export async function completar(id: number, usuarioId: number) {
   const devolucion = (await obtener(id)) as {
     numero: number;
@@ -367,7 +445,13 @@ export async function completar(id: number, usuarioId: number) {
   return obtener(id);
 }
 
-/** R6.2 (alternativa): rechazo directo de una solicitud. */
+/**
+ * Rechazo directo de una solicitud (camino alternativo a la evaluación).
+ *
+ * Recibe: el id, el motivo (obligatorio) y el `usuarioId` que rechaza.
+ * Devuelve: la devolución en `rechazada`, con motivo y fecha de evaluación.
+ * Lanza: 409 si el estado ya no admite rechazo (solo `pendiente` o `evaluada`).
+ */
 export async function rechazar(id: number, motivo: string, usuarioId: number) {
   const devolucion = (await obtener(id)) as { estado: devolucion_estado };
 

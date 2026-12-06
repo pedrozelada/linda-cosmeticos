@@ -1,3 +1,12 @@
+/**
+ * Matriz de permisos rol × módulo: muestra los 8 módulos con sus 4 acciones y
+ * guarda la matriz completa del rol elegido.
+ *
+ * Las casillas se marcan en memoria; nada se envía hasta "Guardar matriz". El
+ * servidor valida la coherencia (sin "Ver" no puede haber acciones y el rol
+ * Propietario conserva todos los módulos), por eso el guardado puede fallar
+ * aunque la interfaz no lo impida.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Accion, Modulo, Permisos, Rol } from '../../api/tipos.ts';
@@ -5,6 +14,7 @@ import { Aviso, SinResultados } from '../../componentes/ui.tsx';
 import { MODULOS } from '../../dominio/modulos.ts';
 import { useSesion } from '../../sesion/contexto.tsx';
 
+/** Columnas de la matriz. */
 const ACCIONES: Array<{ clave: Accion; nombre: string }> = [
   { clave: 'ver', nombre: 'Ver' },
   { clave: 'crear', nombre: 'Crear' },
@@ -12,10 +22,18 @@ const ACCIONES: Array<{ clave: Accion; nombre: string }> = [
   { clave: 'eliminar', nombre: 'Eliminar' },
 ];
 
+/** Props: los roles que se pueden configurar, ya cargados por la pantalla. */
 interface Props {
   roles: Rol[];
 }
 
+/**
+ * Matriz de permisos.
+ *
+ * Recibe los roles en `roles` y toma el primero como selección inicial.
+ * Renderiza: selector de rol, botón de guardar y la tabla de casillas; sin
+ * `usuarios/editar` las casillas quedan deshabilitadas y el botón no aparece.
+ */
 export default function MatrizPermisos({ roles }: Props) {
   const { puede } = useSesion();
   const editable = puede('usuarios', 'editar');
@@ -26,6 +44,8 @@ export default function MatrizPermisos({ roles }: Props) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // Al cambiar de rol se vuelven a pedir sus permisos y se limpian el aviso y
+  // el error anteriores, que eran de otro rol.
   useEffect(() => {
     if (!rolId) return;
 
@@ -40,6 +60,10 @@ export default function MatrizPermisos({ roles }: Props) {
       .finally(() => setCargando(false));
   }, [rolId]);
 
+  /**
+   * Marca o desmarca una casilla.
+   * Solo cambia el estado local: la matriz se envía completa recién al guardar.
+   */
   function alternar(modulo: Modulo, accion: Accion, valor: boolean) {
     if (!permisos) return;
 
@@ -50,6 +74,13 @@ export default function MatrizPermisos({ roles }: Props) {
     setAviso(null);
   }
 
+  /**
+   * Envía la matriz completa del rol.
+   *
+   * Recorre `MODULOS` en lugar de los permisos cargados para garantizar que
+   * viajen los ocho módulos, que es lo que exige el esquema del backend. La
+   * respuesta se usa para reflejar lo que quedó guardado.
+   */
   async function guardar() {
     if (!permisos) return;
 

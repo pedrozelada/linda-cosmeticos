@@ -1,3 +1,10 @@
+/**
+ * Rutas de inventario: existencias, alertas, kardex, ingresos de mercadería y
+ * edición del stock mínimo/ubicación.
+ *
+ * Leer existencias y kardex pide `inventario/ver`; cargar mercadería pide
+ * `crear`; cambiar mínimo y ubicación pide `editar`.
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { transaccion } from '../../db/pool.ts';
@@ -5,6 +12,7 @@ import { autenticar, autorizar, type PeticionAutenticada } from '../../middlewar
 import { manejar, leerQuery, validar } from '../../utils/http.ts';
 import * as servicio from './inventario.service.ts';
 
+/** Valida el `:productoId` de la ruta como entero positivo. */
 const esquemaProductoId = z.object({ productoId: z.coerce.number().int().positive() });
 
 const esquemaFiltros = z.object({
@@ -15,6 +23,7 @@ const esquemaFiltros = z.object({
   limite: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+/** Filtros del kardex: producto, tipo de movimiento y rango de fechas. */
 const esquemaMovimientos = z.object({
   producto_id: z.coerce.number().int().positive().optional(),
   tipo: z
@@ -26,6 +35,7 @@ const esquemaMovimientos = z.object({
   limite: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+/** Ingreso de mercadería: varias líneas y sin productos repetidos. */
 const esquemaIngreso = z.object({
   observacion: z.string().trim().max(120).optional(),
   items: z
@@ -51,6 +61,9 @@ export const rutasInventario = Router();
 
 rutasInventario.use(autenticar);
 
+// GET /api/inventario — existencias paginadas. Permiso: inventario/ver.
+// Query: `q`, `categoria`, `bajo_stock`, `pagina`, `limite`.
+// Respuesta: `{ datos, meta }` desde la vista de inventario general.
 rutasInventario.get(
   '/',
   autorizar('inventario', 'ver'),
@@ -69,6 +82,8 @@ rutasInventario.get(
   })
 );
 
+// GET /api/inventario/bajo-stock — productos en o bajo el mínimo.
+// Permiso: inventario/ver. Respuesta: `{ datos: [...] }` con el faltante.
 rutasInventario.get(
   '/bajo-stock',
   autorizar('inventario', 'ver'),
@@ -77,6 +92,8 @@ rutasInventario.get(
   })
 );
 
+// GET /api/inventario/por-vencer — próximos a vencer según el parámetro.
+// Permiso: inventario/ver. Respuesta: `{ datos: [...] }` con días restantes.
 rutasInventario.get(
   '/por-vencer',
   autorizar('inventario', 'ver'),
@@ -85,6 +102,10 @@ rutasInventario.get(
   })
 );
 
+// GET /api/inventario/movimientos — kardex paginado, del más nuevo al más
+// viejo. Permiso: inventario/ver.
+// Query: `producto_id`, `tipo`, `desde`, `hasta`, `pagina`, `limite`.
+// Respuesta: `{ datos, meta }` con saldo, origen y usuario de cada movimiento.
 rutasInventario.get(
   '/movimientos',
   autorizar('inventario', 'ver'),
@@ -104,6 +125,10 @@ rutasInventario.get(
   })
 );
 
+// POST /api/inventario/ingresos — ingreso de mercadería sin compra asociada.
+// Permiso: inventario/crear.
+// Cuerpo: `{ observacion?, items: [{ producto_id, cantidad, costo_unitario? }] }`.
+// Respuesta: 201 `{ datos: movimientos[] }` con el saldo de cada línea.
 rutasInventario.post(
   '/ingresos',
   autorizar('inventario', 'crear'),
@@ -125,6 +150,9 @@ rutasInventario.post(
   })
 );
 
+// PUT /api/inventario/:productoId — cambia stock mínimo y/o ubicación.
+// Permiso: inventario/editar. Cuerpo: `{ stock_minimo?, ubicacion? }`.
+// Respuesta: `{ datos: inventario }`; 404 si el producto no tiene inventario.
 rutasInventario.put(
   '/:productoId',
   autorizar('inventario', 'editar'),

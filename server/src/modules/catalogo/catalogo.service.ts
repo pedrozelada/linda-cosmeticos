@@ -1,7 +1,12 @@
+/**
+ * Servicio de catálogo: listado, alta y edición de categorías y proveedores,
+ * con la validación de nombre (categoría) y NIT (proveedor) únicos.
+ */
 import { consultar, consultarUno } from '../../db/pool.ts';
 import { construirActualizacion } from '../../utils/actualizacion.ts';
 import { ApiError } from '../../utils/errors.ts';
 
+/** Fila de `categoria` con el conteo de productos asociados. */
 interface FilaCategoria {
   id: number;
   nombre: string;
@@ -9,6 +14,7 @@ interface FilaCategoria {
   productos: number;
 }
 
+/** Categoría expuesta a la interfaz. */
 export interface CategoriaDto {
   id: number;
   nombre: string;
@@ -16,6 +22,7 @@ export interface CategoriaDto {
   productos: number;
 }
 
+/** Fila de `proveedor` con el conteo de productos asociados. */
 interface FilaProveedor {
   id: number;
   nombre_empresa: string;
@@ -25,6 +32,7 @@ interface FilaProveedor {
   productos: number;
 }
 
+/** Proveedor expuesto a la interfaz (columnas en camelCase). */
 export interface ProveedorDto {
   id: number;
   nombreEmpresa: string;
@@ -36,6 +44,13 @@ export interface ProveedorDto {
 
 // ---------------- Categorías ----------------
 
+/**
+ * Lista las categorías con su cantidad de productos.
+ *
+ * Recibe: `q`, texto opcional para filtrar por nombre (búsqueda parcial).
+ * Devuelve: un arreglo de categorías ordenado por nombre, cada una con el
+ * conteo de productos asociados (sirve para avisar antes de borrar o renombrar).
+ */
 export async function listarCategorias(q?: string): Promise<CategoriaDto[]> {
   return consultar<FilaCategoria>(
     `select c.id, c.nombre, c.descripcion,
@@ -47,6 +62,14 @@ export async function listarCategorias(q?: string): Promise<CategoriaDto[]> {
   );
 }
 
+/**
+ * Crea una categoría.
+ *
+ * Recibe: `nombre` y `descripcion` opcional, ya validados por la ruta.
+ * Devuelve: la categoría creada con `productos: 0`.
+ * Lanza: 409 `CATEGORIA_DUPLICADA` si ya existe otra con el mismo nombre (la
+ * comparación ignora mayúsculas).
+ */
 export async function crearCategoria(datos: { nombre: string; descripcion?: string }): Promise<CategoriaDto> {
   const existe = await consultarUno<{ id: number }>(
     'select id from categoria where lower(nombre) = lower($1)',
@@ -66,6 +89,14 @@ export async function crearCategoria(datos: { nombre: string; descripcion?: stri
   return fila as CategoriaDto;
 }
 
+/**
+ * Actualiza una categoría con los campos que llegaron.
+ *
+ * Recibe: el id y un objeto parcial (`nombre`, `descripcion`). Un campo
+ * ausente no se toca; una descripción vacía se guarda como `null`.
+ * Devuelve: la categoría ya actualizada, releída con su conteo de productos.
+ * Lanza: 404 si no existe y 400 `SIN_CAMBIOS` si el cuerpo no traía nada.
+ */
 export async function actualizarCategoria(
   id: number,
   cambios: { nombre?: string; descripcion?: string }
@@ -100,6 +131,13 @@ export async function actualizarCategoria(
 
 // ---------------- Proveedores ----------------
 
+/**
+ * Lista los proveedores con su cantidad de productos.
+ *
+ * Recibe: `q`, texto opcional para buscar por nombre de empresa o NIT.
+ * Devuelve: proveedores ordenados por empresa, ya convertidos a DTO
+ * (`nombreEmpresa` en camelCase).
+ */
 export async function listarProveedores(q?: string): Promise<ProveedorDto[]> {
   const filas = await consultar<FilaProveedor>(
     `select pr.id, pr.nombre_empresa, pr.nit, pr.telefono, pr.email,
@@ -113,6 +151,7 @@ export async function listarProveedores(q?: string): Promise<ProveedorDto[]> {
   return filas.map(aProveedor);
 }
 
+/** Pasa una fila de proveedor al DTO de la API (columnas a camelCase). */
 function aProveedor(fila: FilaProveedor): ProveedorDto {
   return {
     id: fila.id,
@@ -124,6 +163,15 @@ function aProveedor(fila: FilaProveedor): ProveedorDto {
   };
 }
 
+/**
+ * Registra un proveedor.
+ *
+ * Recibe: `nombre_empresa`, `nit` y los contactos opcionales `telefono` y
+ * `email`.
+ * Devuelve: el proveedor creado con `productos: 0`.
+ * Lanza: 409 `PROVEEDOR_DUPLICADO` si el NIT ya está registrado (la base
+ * también lo impide con su restricción única).
+ */
 export async function crearProveedor(datos: {
   nombre_empresa: string;
   nit: string;
@@ -151,6 +199,14 @@ export async function crearProveedor(datos: {
   return aProveedor(fila as FilaProveedor);
 }
 
+/**
+ * Actualiza un proveedor con los campos que llegaron.
+ *
+ * Recibe: el id y un objeto parcial (`nombre_empresa`, `nit`, `telefono`,
+ * `email`). Los contactos vacíos se guardan como `null`.
+ * Devuelve: el proveedor actualizado, releído con su conteo de productos.
+ * Lanza: 404 si no existe y 400 `SIN_CAMBIOS` si el cuerpo no traía nada.
+ */
 export async function actualizarProveedor(
   id: number,
   cambios: { nombre_empresa?: string; nit?: string; telefono?: string; email?: string }

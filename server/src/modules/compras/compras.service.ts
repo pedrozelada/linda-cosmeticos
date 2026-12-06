@@ -1,8 +1,18 @@
+/**
+ * Servicio de compras: ciclo pendiente → aprobada → registrada, con la
+ * anulación como salida lateral.
+ *
+ * La solicitud y la aprobación no tocan el inventario: todavía es una promesa
+ * del proveedor. La recepción es el único paso que suma stock, actualiza el
+ * último costo y escribe en el kardex, y lo hace en una transacción para que no
+ * pueda quedar media compra ingresada.
+ */
 import { consultar, consultarUno, transaccion } from '../../db/pool.ts';
 import { redondear } from '../../utils/dinero.ts';
 import { ApiError } from '../../utils/errors.ts';
 import type { compra_estado } from '../../tipos/bd.ts';
 
+/** Filtros del listado de compras. */
 export interface FiltrosCompras {
   estado?: compra_estado;
   proveedorId?: number;
@@ -13,18 +23,21 @@ export interface FiltrosCompras {
   limite: number;
 }
 
+/** Una línea solicitada: producto, cantidad y precio ofertado. */
 export interface ItemCompra {
   producto_id: number;
   cantidad: number;
   precio_unitario?: number;
 }
 
+/** Datos de entrada para solicitar una compra. */
 export interface DatosCompra {
   proveedor_id: number;
   observacion?: string;
   items: ItemCompra[];
 }
 
+/** Cabecera de compra con proveedor y usuarios de solicitud/aprobación. */
 interface FilaCompra {
   id: number;
   numero: number;
@@ -42,6 +55,7 @@ interface FilaCompra {
   fecha_recepcion: Date | null;
 }
 
+/** Línea de detalle de compra con el producto ya resuelto. */
 interface FilaItemCompra {
   id: number;
   producto_id: number;
@@ -52,6 +66,7 @@ interface FilaItemCompra {
   subtotal: number;
 }
 
+/** Consulta base de la cabecera de compra; `obtener` le agrega el filtro por id. */
 const CABECERA = `
   select c.id, c.numero, c.fecha, c.proveedor_id, pr.nombre_empresa as proveedor,
          c.estado, c.total::float8 as total, c.observacion,
@@ -63,6 +78,15 @@ const CABECERA = `
     join usuario us      on us.id = c.usuario_solicita_id
     left join usuario ua on ua.id = c.usuario_aprueba_id`;
 
+/**
+ * Lista compras con filtros y paginación.
+ *
+ * Recibe: `filtros` con estado, proveedor, texto (empresa o número de compra),
+ * rango de fechas y paginación; un campo ausente no filtra.
+ * Devuelve: `{ datos, meta }`; cada fila trae proveedor, total, conteo de
+ * líneas, quién solicitó y quién aprobó, y las fechas de aprobación y
+ * recepción.
+ */
 export async function listar(filtros: FiltrosCompras) {
   const where = `($1::compra_estado is null or c.estado = $1)
              and ($2::int is null or c.proveedor_id = $2)
@@ -113,6 +137,15 @@ export async function listar(filtros: FiltrosCompras) {
   };
 }
 
+/**
+ * Devuelve una compra con su cabecera y sus líneas.
+ *
+ * Recibe: el id de la compra.
+ * Devuelve: la cabecera (proveedor, estado, totales, usuarios) más `items` con
+ * producto, cantidad, precio unitario y subtotal.
+ * Lanza: 404 `COMPRA_NO_ENCONTRADA`. Las transiciones de estado lo usan para
+ * leer el estado actual antes de decidir.
+ */
 export async function obtener(id: number): Promise<FilaCompra & { items: FilaItemCompra[] }> {
   const cabecera = await consultarUno<FilaCompra>(`${CABECERA} where c.id = $1`, [id]);
 
@@ -133,7 +166,20 @@ export async function obtener(id: number): Promise<FilaCompra & { items: FilaIte
   return { ...cabecera, items };
 }
 
-/** R4.1: solicitud de compra con sus líneas; queda pendiente de aprobación. */
+/**
+ * R4.1: registra una solicitud de compra.
+ *
+ * Recibe: `datos` (proveedor, observación e items con producto, cantidad y
+ * precio opcional) y el `usuarioId` que solicita.
+ * Devuelve: la compra creada, ya releída con sus líneas y en estado
+ * `pendiente`.
+ * Lanza: 400 si el proveedor no existe, si un producto no existe o está dado de
+ * baja. Si el item no trae precio se usa el `precio_compra` actual del
+ * producto; los subtotales y el total se redondean a dos decimales.
+ *
+ * La cabecera y las líneas se insertan en una transacción: una compra sin
+ * detalle no tendría sentido ni se podría recepcionar.
+ */
 export async function crear(datos: DatosCompra, usuarioId: number) {
   const proveedor = await consultarUno<{ id: number }>('select id from proveedor where id = $1', [
     datos.proveedor_id,
@@ -203,7 +249,15 @@ export async function crear(datos: DatosCompra, usuarioId: number) {
   return obtener(id);
 }
 
-/** R4.2: aprobación de la compra por parte de la encargada o la propietaria. */
+/**
+ * R4.2: aprueba una compra pendiente.
+ *
+ * Recibe: el id de la compra y el `usuarioId` que aprueba (se guarda junto con
+ * la fecha de aprobación).
+ * Devuelve: la compra en estado `aprobada`.
+ * Lanza: 409 `ESTADO_INVALIDO` si la compra ya no está pendiente. La transición
+ * es de una sola vía: una compra aprobada no se vuelve a aprobar.
+ */
 export async function aprobar(id: number, usuarioId: number) {
   const compra = await obtener(id);
 
@@ -225,7 +279,20 @@ export async function aprobar(id: number, usuarioId: number) {
   return obtener(id);
 }
 
-/** R4.3: recepción de mercadería; suma existencias y registra el kardex. */
+/**
+ * R4.3: recepciona la mercadería de una compra aprobada.
+ *
+ * Recibe: el id de la compra y el `usuarioId` que recibe.
+ * Devuelve: la compra con estado `registrada` y la fecha de recepción.
+ * Lanza: 409 si el estado no es `aprobada`, 400 si algún producto no tiene
+ * fila de inventario.
+ *
+ * Dentro de la transacción, por cada línea: bloquea el inventario con
+ * `for update` (dos recepciones simultáneas no pueden leer el mismo saldo),
+ * suma la cantidad, deja el último costo recibido como `precio_compra` y
+ * escribe el movimiento de kardex con el saldo resultante. Al final cambia el
+ * estado de la compra; si algo falla, no se aplica ninguna línea.
+ */
 export async function recepcionar(id: number, usuarioId: number) {
   const compra = await obtener(id);
 
@@ -282,7 +349,16 @@ export async function recepcionar(id: number, usuarioId: number) {
   return obtener(id);
 }
 
-/** R4.4: anulación mientras la mercadería no haya ingresado. */
+/**
+ * R4.4: anula una compra que todavía no ingresó mercadería.
+ *
+ * Recibe: el id de la compra.
+ * Devuelve: la compra en estado `anulada`.
+ * Lanza: 409 si ya está `registrada` (el stock ya cambió y anular dejaría el
+ * inventario sin respaldo) o si ya estaba `anulada`.
+ *
+ * No borra la compra: el estado conserva el historial y la numeración.
+ */
 export async function anular(id: number) {
   const compra = await obtener(id);
 

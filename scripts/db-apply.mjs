@@ -20,6 +20,7 @@ const TABLAS = [
   'devolucion', 'movimiento_inventario', 'parametro',
 ];
 
+/** Imprime el conteo de filas por tabla y el resumen de las vistas. */
 async function verificar(consultar) {
   const conteos = await consultar(
     TABLAS.map((tabla) => `select '${tabla}' as tabla, count(*)::int as filas from ${tabla}`).join(
@@ -45,6 +46,7 @@ async function verificar(consultar) {
   console.log(`  total vendido (Bs)       ${resumen.vendido}`);
 }
 
+/** Aplica los archivos SQL (con --reset opcional) y verifica el resultado. */
 async function principal() {
   const { consultar, cerrar, modo, transaccional } = await conectar();
   const reiniciar = process.argv.includes('--reset');

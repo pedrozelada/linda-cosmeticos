@@ -1,9 +1,17 @@
+/**
+ * Kardex: historial de movimientos de inventario con filtros por producto,
+ * tipo y fechas. Cada fila muestra el saldo resultante.
+ *
+ * Es la vista de auditoría del stock: toda unidad que entró o salió tiene su
+ * fila con tipo, origen, documento y usuario, y no se puede modificar.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { MovimientoKardex, Paginado, Producto } from '../../api/tipos.ts';
 import { Aviso, Paginacion, SinResultados } from '../../componentes/ui.tsx';
 import { fechaHora } from '../../utils/formato.ts';
 
+/** Opciones del filtro por tipo, con el nombre que se muestra en el selector. */
 const TIPOS: Array<{ valor: string; nombre: string }> = [
   { valor: '', nombre: 'Todos los movimientos' },
   { valor: 'entrada', nombre: 'Entradas' },
@@ -13,6 +21,7 @@ const TIPOS: Array<{ valor: string; nombre: string }> = [
   { valor: 'ajuste', nombre: 'Ajustes' },
 ];
 
+/** Color de la etiqueta: verde para lo que suma stock, rojo para lo que resta. */
 const ESTILO: Record<string, string> = {
   entrada: 'etiqueta--exito',
   devolucion_entrada: 'etiqueta--exito',
@@ -21,6 +30,7 @@ const ESTILO: Record<string, string> = {
   ajuste: 'etiqueta--neutra',
 };
 
+/** Nombre legible de cada tipo de movimiento. */
 const NOMBRE_TIPO: Record<string, string> = {
   entrada: 'Entrada',
   salida: 'Salida',
@@ -29,6 +39,7 @@ const NOMBRE_TIPO: Record<string, string> = {
   devolucion_salida: 'Cambio',
 };
 
+/** Nombre legible del documento que originó el movimiento (`origen` en la API). */
 const NOMBRE_ORIGEN: Record<string, string> = {
   compra: 'Compra',
   venta: 'Venta',
@@ -38,6 +49,12 @@ const NOMBRE_ORIGEN: Record<string, string> = {
   ingreso: 'Ingreso',
 };
 
+/**
+ * Pestaña de kardex.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: filtros y la tabla de movimientos con su paginador.
+ */
 export default function Kardex() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [producto, setProducto] = useState('');
@@ -49,6 +66,8 @@ export default function Kardex() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Productos activos para el selector. El kardex también tiene movimientos de
+  // productos ya dados de baja, pero el filtro solo ofrece los vigentes.
   useEffect(() => {
     api
       .get<Paginado<Producto>>('/productos?limite=100&activo=true')
@@ -56,6 +75,8 @@ export default function Kardex() {
       .catch(() => undefined);
   }, []);
 
+  // Kardex paginado: se rehace cuando cambia algún filtro o la página; la
+  // bandera `activo` descarta respuestas viejas.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -87,6 +108,12 @@ export default function Kardex() {
     };
   }, [producto, tipo, desde, hasta, pagina]);
 
+  /**
+   * Vuelve a la primera página y devuelve el valor elegido.
+   *
+   * Se usa en línea en los `onChange`: cualquier filtro nuevo invalida la
+   * página en la que estaba la persona.
+   */
   function cambiar(valor: string) {
     setPagina(1);
     return valor;

@@ -43,6 +43,9 @@ server/       src/server.ts · app.ts · config/env.ts · db/pool.ts · middlewa
 client/       src/main.tsx · App.tsx · api/ · sesion/ · componentes/ · dominio/ · estilos/ · paginas/
 ```
 
+Documentación para personas (diagramas de contexto, capas, petición y stock; estructura de carpetas
+con responsabilidades; mapa módulo → archivos): `docs/ARQUITECTURA.md`.
+
 ### Backend
 
 - `src/app.ts` monta: `/api/auth`, `/api/usuarios`, `/api/roles`, `/api/productos`,

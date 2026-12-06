@@ -1,9 +1,21 @@
+/**
+ * Ingreso de mercadería: carga varias líneas (producto, cantidad y costo
+ * opcional) que el backend suma al stock y registra en el kardex.
+ *
+ * Es el camino para sumar unidades sin una compra formal; el costo, si se
+ * escribe, pasa a ser el precio de compra del producto.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Paginado, Producto } from '../../api/tipos.ts';
 import { Aviso, SinResultados } from '../../componentes/ui.tsx';
 import { bs } from '../../utils/formato.ts';
 
+/**
+ * Una línea del formulario.
+ * `clave` es solo para React; los valores son texto mientras se editan y se
+ * convierten a número al enviar.
+ */
 interface Linea {
   clave: number;
   productoId: string;
@@ -11,16 +23,30 @@ interface Linea {
   costo: string;
 }
 
+/** Movimiento devuelto por la API con el saldo que quedó tras el ingreso. */
 interface Confirmacion {
   producto_id: number;
   cantidad: number;
   saldo: number;
 }
 
+/**
+ * Contador de claves de línea.
+ * Vive a nivel de módulo para que dos líneas creadas en momentos distintos no
+ * compartan clave; no tiene otro significado.
+ */
 let consecutivo = 1;
 
+/** Crea una línea vacía lista para editar. */
 const lineaVacia = (): Linea => ({ clave: consecutivo++, productoId: '', cantidad: '1', costo: '' });
 
+/**
+ * Formulario de ingreso de mercadería.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: las líneas editables, la observación y, tras registrar, la tabla
+ * con los saldos resultantes.
+ */
 export default function IngresoMercaderia() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [lineas, setLineas] = useState<Linea[]>([lineaVacia()]);
@@ -30,6 +56,8 @@ export default function IngresoMercaderia() {
   const [confirmados, setConfirmados] = useState<Confirmacion[]>([]);
   const [guardando, setGuardando] = useState(false);
 
+  // Catálogo activo para los selectores; un producto de baja no se puede
+  // ingresar.
   useEffect(() => {
     api
       .get<Paginado<Producto>>('/productos?limite=100&activo=true')
@@ -37,16 +65,29 @@ export default function IngresoMercaderia() {
       .catch(() => setError('No se pudo cargar la lista de productos'));
   }, []);
 
+  /**
+   * Modifica un campo de una línea concreta.
+   * Recibe la clave de la línea, el campo y el valor; las demás quedan igual.
+   */
   function actualizar(clave: number, campo: keyof Linea, valor: string) {
     setLineas((previas) =>
       previas.map((linea) => (linea.clave === clave ? { ...linea, [campo]: valor } : linea))
     );
   }
 
+  /** Elimina una línea (nunca deja el formulario sin ninguna). */
   function quitar(clave: number) {
     setLineas((previas) => (previas.length === 1 ? previas : previas.filter((linea) => linea.clave !== clave)));
   }
 
+  /**
+   * Registra el ingreso.
+   *
+   * Descarta las líneas sin producto o con cantidad cero y envía el costo solo
+   * si se escribió. El servidor suma todo en una transacción y devuelve el
+   * saldo de cada producto; con esa respuesta se muestra la confirmación y se
+   * limpia el formulario para cargar otro ingreso.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);
@@ -78,6 +119,7 @@ export default function IngresoMercaderia() {
     }
   }
 
+  /** Nombre del producto para el resumen; si ya no está en la lista, usa el id. */
   const nombreProducto = (id: number) => productos.find((producto) => producto.id === id)?.nombre ?? `Producto ${id}`;
 
   return (

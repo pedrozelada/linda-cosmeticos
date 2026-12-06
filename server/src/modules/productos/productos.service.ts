@@ -1,7 +1,15 @@
+/**
+ * Servicio de productos: catálogo con su inventario asociado.
+ *
+ * Producto e inventario se tratan como una sola cosa de cara a la interfaz: la
+ * consulta base los une y el alta crea las dos filas juntas. El producto guarda
+ * los datos comerciales; el inventario, las existencias y el stock mínimo.
+ */
 import { consultar, consultarUno, transaccion } from '../../db/pool.ts';
 import { construirActualizacion } from '../../utils/actualizacion.ts';
 import { ApiError } from '../../utils/errors.ts';
 
+/** Producto con los datos de su inventario, tal como lo devuelve `SELECCION`. */
 interface FilaProducto {
   id: number;
   codigo: string;
@@ -23,6 +31,7 @@ interface FilaProducto {
   bajo_stock: boolean;
 }
 
+/** Producto expuesto a la interfaz, con categoría, proveedor e inventario anidados. */
 export interface ProductoDto {
   id: number;
   codigo: string;
@@ -44,6 +53,7 @@ export interface ProductoDto {
   };
 }
 
+/** Filtros del listado de productos. */
 export interface FiltrosProductos {
   q?: string;
   categoriaId?: number;
@@ -54,6 +64,7 @@ export interface FiltrosProductos {
   limite: number;
 }
 
+/** Datos de entrada para crear un producto (incluye stock inicial). */
 export interface DatosProducto {
   codigo: string;
   nombre: string;
@@ -69,6 +80,7 @@ export interface DatosProducto {
   ubicacion?: string | null;
 }
 
+/** Consulta base de producto + inventario; los filtros agregan el `where`. */
 const SELECCION = `
   select p.id, p.codigo, p.nombre, p.marca, p.descripcion,
          p.categoria_id, c.nombre as categoria,
@@ -84,6 +96,7 @@ const SELECCION = `
     left join proveedor pr  on pr.id = p.proveedor_id
     join inventario i       on i.producto_id = p.id`;
 
+/** Convierte la fila plana al DTO con objetos anidados. */
 function aProducto(fila: FilaProducto): ProductoDto {
   return {
     id: fila.id,
@@ -107,6 +120,7 @@ function aProducto(fila: FilaProducto): ProductoDto {
   };
 }
 
+/** Arma el `where` parametrizado y sus valores a partir de los filtros. */
 function condiciones(filtros: FiltrosProductos) {
   return {
     where: `($1::text is null or p.codigo ilike $1 or p.nombre ilike $1 or p.marca ilike $1)
@@ -124,6 +138,14 @@ function condiciones(filtros: FiltrosProductos) {
   };
 }
 
+/**
+ * Lista productos con filtros y paginación.
+ *
+ * Recibe: `filtros` con `q` (código, nombre o marca), categoría, proveedor,
+ * `activo`, `bajoStock` y paginación; los ausentes no filtran.
+ * Devuelve: `{ datos, meta }` con los productos ya convertidos a DTO (categoría
+ * y proveedor anidados, más su bloque de inventario).
+ */
 export async function listar(filtros: FiltrosProductos) {
   const { where, parametros } = condiciones(filtros);
   const desplazamiento = (filtros.pagina - 1) * filtros.limite;
@@ -153,6 +175,14 @@ export async function listar(filtros: FiltrosProductos) {
   };
 }
 
+/**
+ * Devuelve un producto por id, con su inventario.
+ *
+ * Recibe: el id.
+ * Devuelve: el producto convertido a DTO.
+ * Lanza: 404 `PRODUCTO_NO_ENCONTRADO`. Es la comprobación que reutilizan la
+ * edición y el cambio de estado.
+ */
 export async function obtener(id: number): Promise<ProductoDto> {
   const fila = await consultarUno<FilaProducto>(`${SELECCION} where p.id = $1`, [id]);
 
@@ -163,6 +193,20 @@ export async function obtener(id: number): Promise<ProductoDto> {
   return aProducto(fila);
 }
 
+/**
+ * Crea un producto con su inventario.
+ *
+ * Recibe: `datos` (código, nombre, marca, categoría, precios y opcionales) y el
+ * `usuarioId` que lo da de alta, para firmar el movimiento inicial.
+ * Devuelve: el producto creado, ya releído con su inventario.
+ * Lanza: 409 `CODIGO_DUPLICADO` (la comparación ignora mayúsculas) y los errores
+ * de categoría o proveedor inexistentes que traduce `manejarErrores`.
+ *
+ * En una transacción: inserta el producto, crea su fila de inventario con el
+ * stock inicial y mínimo (el mínimo, si no llega, sale del parámetro
+ * `stock_minimo_defecto`) y, si hay stock inicial, deja un movimiento `inicial`
+ * en el kardex para que ese saldo tenga origen.
+ */
 export async function crear(datos: DatosProducto, usuarioId: number): Promise<ProductoDto> {
   // R2.5: el código del producto no puede repetirse.
   const existe = await consultarUno<{ id: number }>(
@@ -221,6 +265,16 @@ export async function crear(datos: DatosProducto, usuarioId: number): Promise<Pr
   return obtener(id);
 }
 
+/**
+ * Actualiza los datos comerciales del producto.
+ *
+ * Recibe: el id y un objeto parcial sin `stock_inicial`, `stock_minimo` ni
+ * `ubicacion` (esos se editan desde Inventario).
+ * Devuelve: el producto releído con su inventario.
+ * Lanza: 404 si no existe, 400 `SIN_CAMBIOS` si no vino nada y 409
+ * `CODIGO_DUPLICADO` si el código nuevo ya lo usa otro producto.
+ * El código se guarda en mayúsculas, igual que en el alta.
+ */
 export async function actualizar(
   id: number,
   cambios: Partial<Omit<DatosProducto, 'stock_inicial' | 'stock_minimo' | 'ubicacion'>>
@@ -264,7 +318,14 @@ export async function actualizar(
   return obtener(id);
 }
 
-/** Baja lógica del producto: no se borra para conservar el historial. */
+/**
+ * Baja o reactivación lógica del producto.
+ *
+ * Recibe: el id y `activo`.
+ * Devuelve: el producto con el estado nuevo.
+ * No se borra: ventas, compras y kardex lo referencian, y un producto inactivo
+ * simplemente deja de ofrecerse y de aceptarse en operaciones nuevas.
+ */
 export async function cambiarEstado(id: number, activo: boolean): Promise<ProductoDto> {
   await obtener(id);
   await consultar('update producto set activo = $1 where id = $2', [activo, id]);

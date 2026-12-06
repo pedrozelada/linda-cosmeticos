@@ -1,11 +1,18 @@
+/**
+ * Rutas de catálogo: categorías y proveedores. Se administran desde el módulo
+ * Productos, por eso comparten sus permisos (`productos`) y no tienen un módulo
+ * propio en la matriz.
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { autenticar, autorizar } from '../../middlewares/auth.ts';
 import { manejar, leerQuery, validar } from '../../utils/http.ts';
 import * as servicio from './catalogo.service.ts';
 
+/** Valida el `:id` de la ruta como entero positivo (si no, 400). */
 const esquemaId = z.object({ id: z.coerce.number().int().positive() });
 
+/** Búsqueda opcional por nombre (o empresa/NIT en proveedores), máximo 60 caracteres. */
 const esquemaFiltro = z.object({ q: z.string().trim().max(60).optional() });
 
 // ---------------- Categorías ----------------
@@ -14,6 +21,8 @@ export const rutasCategorias = Router();
 
 rutasCategorias.use(autenticar);
 
+// GET /api/categorias — lista con conteo de productos. Permiso: productos/ver.
+// Query: `q` (texto libre). Respuesta: `{ datos: CategoriaDto[] }`.
 rutasCategorias.get(
   '/',
   autorizar('productos', 'ver'),
@@ -23,6 +32,9 @@ rutasCategorias.get(
   })
 );
 
+// POST /api/categorias — crea una categoría. Permiso: productos/crear.
+// Cuerpo: `{ nombre, descripcion? }`.
+// Respuesta: 201 `{ datos: CategoriaDto }`; 409 si el nombre se repite.
 rutasCategorias.post(
   '/',
   autorizar('productos', 'crear'),
@@ -38,6 +50,8 @@ rutasCategorias.post(
   })
 );
 
+// PUT /api/categorias/:id — edita parcialmente. Permiso: productos/editar.
+// Cuerpo: `{ nombre?, descripcion? }`. Respuesta: `{ datos: CategoriaDto }`.
 rutasCategorias.put(
   '/:id',
   autorizar('productos', 'editar'),
@@ -59,6 +73,8 @@ export const rutasProveedores = Router();
 
 rutasProveedores.use(autenticar);
 
+// GET /api/proveedores — lista con conteo de productos. Permiso: productos/ver.
+// Query: `q` (empresa o NIT). Respuesta: `{ datos: ProveedorDto[] }`.
 rutasProveedores.get(
   '/',
   autorizar('productos', 'ver'),
@@ -68,6 +84,9 @@ rutasProveedores.get(
   })
 );
 
+// POST /api/proveedores — registra un proveedor. Permiso: productos/crear.
+// Cuerpo: `{ nombre_empresa, nit, telefono?, email? }`.
+// Respuesta: 201 `{ datos: ProveedorDto }`; 409 si el NIT se repite.
 rutasProveedores.post(
   '/',
   autorizar('productos', 'crear'),
@@ -85,6 +104,9 @@ rutasProveedores.post(
   })
 );
 
+// PUT /api/proveedores/:id — edita parcialmente. Permiso: productos/editar.
+// Cuerpo: los mismos campos, todos opcionales.
+// Respuesta: `{ datos: ProveedorDto }`.
 rutasProveedores.put(
   '/:id',
   autorizar('productos', 'editar'),

@@ -1,16 +1,26 @@
+/**
+ * Rutas de productos: catálogo, alta/edición y baja lógica. La query y el
+ * cuerpo se validan con zod y el servicio arma el SQL.
+ *
+ * Leer pide `productos/ver`; crear, `productos/crear`; editar y cambiar estado,
+ * `productos/editar`.
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { autenticar, autorizar, type PeticionAutenticada } from '../../middlewares/auth.ts';
 import { manejar, leerQuery, validar } from '../../utils/http.ts';
 import * as servicio from './productos.service.ts';
 
+/** Valida el `:id` de la ruta como entero positivo. */
 const esquemaId = z.object({ id: z.coerce.number().int().positive() });
 
+/** Fecha opcional en formato AAAA-MM-DD (o null). */
 const fecha = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD')
   .nullable();
 
+/** Campos de producto compartidos por la creación y la edición. */
 const camposProducto = {
   codigo: z.string().trim().min(1, 'El código es obligatorio').max(20),
   nombre: z.string().trim().min(2, 'El nombre es obligatorio').max(50),
@@ -44,12 +54,16 @@ const esquemaFiltros = z.object({
   limite: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+/** Convierte `'true'`/`'false'` de la query al booleano que espera el servicio. */
 const aBooleano = (valor?: 'true' | 'false') => (valor === undefined ? undefined : valor === 'true');
 
 export const rutasProductos = Router();
 
 rutasProductos.use(autenticar);
 
+// GET /api/productos — catálogo paginado. Permiso: productos/ver.
+// Query: `q`, `categoria_id`, `proveedor_id`, `activo`, `bajo_stock`,
+// `pagina`, `limite`. Respuesta: `{ datos, meta }` con inventario anidado.
 rutasProductos.get(
   '/',
   autorizar('productos', 'ver'),
@@ -70,6 +84,8 @@ rutasProductos.get(
   })
 );
 
+// GET /api/productos/:id — ficha con inventario. Permiso: productos/ver.
+// Respuesta: `{ datos: ProductoDto }`; 404 si no existe.
 rutasProductos.get(
   '/:id',
   autorizar('productos', 'ver'),
@@ -79,6 +95,10 @@ rutasProductos.get(
   })
 );
 
+// POST /api/productos — alta con inventario y stock inicial.
+// Permiso: productos/crear.
+// Cuerpo: datos del producto más `stock_inicial`, `stock_minimo`, `ubicacion`.
+// Respuesta: 201 `{ datos: ProductoDto }`; 409 si el código se repite.
 rutasProductos.post(
   '/',
   autorizar('productos', 'crear'),
@@ -90,6 +110,9 @@ rutasProductos.post(
   })
 );
 
+// PUT /api/productos/:id — edición parcial de los datos comerciales.
+// Permiso: productos/editar. Cuerpo: los campos del producto, opcionales.
+// Respuesta: `{ datos: ProductoDto }`.
 rutasProductos.put(
   '/:id',
   autorizar('productos', 'editar'),
@@ -101,6 +124,9 @@ rutasProductos.put(
   })
 );
 
+// PATCH /api/productos/:id/estado — alta o baja lógica.
+// Permiso: productos/editar. Cuerpo: `{ activo: boolean }`.
+// Respuesta: `{ datos: ProductoDto }`.
 rutasProductos.patch(
   '/:id/estado',
   autorizar('productos', 'editar'),

@@ -168,6 +168,7 @@ insert into producto (codigo, nombre, marca, categoria_id, proveedor_id, precio_
   ('PER-005','Perfume mini 15 ml',              'Esika',         3,3, 35.00,  62.00, null),
   ('PIE-007','Contorno de ojos',                'Nivea',         2,2, 48.00,  85.00, current_date + 30);
 
+-- El stock arranca en 0: lo define el kardex que se carga más abajo.
 insert into inventario (producto_id, stock_actual, stock_minimo, ubicacion)
 select p.id, 0, 0,
        case (p.id % 4) when 0 then 'Estante A' when 1 then 'Estante B' when 2 then 'Vitrina' else 'Depósito' end

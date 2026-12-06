@@ -1,9 +1,24 @@
+/**
+ * Formulario de alta/edición de producto en un modal.
+ *
+ * El stock inicial solo se envía al crear; en la edición, el mínimo y la
+ * ubicación van por el endpoint de inventario y únicamente si la persona tiene
+ * `inventario/editar`. Las unidades nunca se editan desde acá: se mueven por
+ * kardex (ingreso, venta, devolución).
+ */
 import { useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Categoria, Producto, Proveedor } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 import { useSesion } from '../../sesion/contexto.tsx';
 
+/**
+ * Props del formulario.
+ * - `producto`: el producto a editar o `null` para crear uno nuevo.
+ * - `categorias` y `proveedores`: listas ya cargadas por el catálogo.
+ * - `onCerrar`: cierra el modal sin guardar.
+ * - `onGuardado`: recibe el mensaje de confirmación para el aviso del listado.
+ */
 interface Props {
   producto: Producto | null;
   categorias: Categoria[];
@@ -12,6 +27,11 @@ interface Props {
   onGuardado: (mensaje: string) => void;
 }
 
+/**
+ * Valores del formulario como texto, tal como los escribe el usuario.
+ * Se convierten a número o `null` recién al enviar, para no pelear con los
+ * campos vacíos mientras se edita.
+ */
 interface Formulario {
   codigo: string;
   nombre: string;
@@ -27,6 +47,16 @@ interface Formulario {
   ubicacion: string;
 }
 
+/**
+ * Formulario de producto.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: el modal con los campos; el stock inicial solo aparece al crear.
+ *
+ * `puedeEditarStock` decide si al guardar una edición se hace también el PUT
+ * de inventario. Sin ese permiso, el mínimo y la ubicación quedan visibles
+ * pero no se envían.
+ */
 export default function FormularioProducto({ producto, categorias, proveedores, onCerrar, onGuardado }: Props) {
   const { puede } = useSesion();
   const editando = Boolean(producto);
@@ -50,10 +80,24 @@ export default function FormularioProducto({ producto, categorias, proveedores, 
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  /**
+   * Actualiza un campo del formulario.
+   * Recibe el nombre del campo y el valor nuevo; el resto del estado se
+   * conserva con el spread.
+   */
   function cambiar(campo: keyof Formulario, valor: string) {
     setDatos((previos) => ({ ...previos, [campo]: valor }));
   }
 
+  /**
+   * Crea el producto o actualiza sus datos y, si corresponde, su inventario.
+   *
+   * Recibe el evento del formulario y lo cancela.
+   * Al crear manda todo junto en un POST (producto + stock inicial + mínimo).
+   * Al editar hace dos peticiones seguidas: primero el producto y después el
+   * inventario. No son una transacción, así que si la segunda falla los datos
+   * del producto ya quedaron guardados y el modal muestra ese error.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);

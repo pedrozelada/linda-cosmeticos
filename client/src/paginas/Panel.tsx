@@ -1,3 +1,11 @@
+/**
+ * Panel de inicio: indicadores de ventas e inventario, gráfico de los últimos
+ * días y alertas de stock y vencimiento.
+ *
+ * Es la pantalla que más consultas hace y la que menos puede fallar entera, así
+ * que cada recurso se pide por separado y un error se traduce en una sección
+ * vacía en lugar de una pantalla de error.
+ */
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/cliente.ts';
 import type { ProductoBajoStock, ResumenInventario, VentasDelDia } from '../api/tipos.ts';
@@ -5,6 +13,7 @@ import { Icono } from '../componentes/Icono.tsx';
 import { useSesion } from '../sesion/contexto.tsx';
 import { bs, fechaCorta, fechaLarga, isoHaceDias, numero } from '../utils/formato.ts';
 
+/** Producto próximo a vencer, con la forma que devuelve la vista SQL. */
 interface PorVencer {
   codigo: string;
   nombre: string;
@@ -14,6 +23,7 @@ interface PorVencer {
   dias_restantes: number;
 }
 
+/** Datos que alimentan el panel. */
 interface DatosPanel {
   inventario: ResumenInventario | null;
   porDia: VentasDelDia[];
@@ -21,8 +31,16 @@ interface DatosPanel {
   porVencer: PorVencer[];
 }
 
+/** Estado inicial mientras cargan las consultas. */
 const VACIO: DatosPanel = { inventario: null, porDia: [], bajoStock: [], porVencer: [] };
 
+/**
+ * Pide un recurso y devuelve `null` si falla.
+ *
+ * Recibe: la ruta relativa a `/api`.
+ * Devuelve: el cuerpo tipado o `null`. Es lo que permite que un endpoint
+ * caído deje solo su tarjeta vacía y no rompa el resto del panel.
+ */
 async function opcional<T>(ruta: string): Promise<T | null> {
   try {
     return await api.get<T>(ruta);
@@ -31,11 +49,23 @@ async function opcional<T>(ruta: string): Promise<T | null> {
   }
 }
 
+/**
+ * Panel de indicadores.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: KPIs, gráfico de la semana, valorización y las dos listas de
+ * alertas.
+ *
+ * Las cuatro consultas salen en paralelo al montar; las listas se recortan a
+ * las más urgentes (6 de bajo stock y 5 por vencer) porque el detalle completo
+ * vive en Inventario.
+ */
 export default function Panel() {
   const { sesion } = useSesion();
   const [datos, setDatos] = useState<DatosPanel>(VACIO);
   const [cargando, setCargando] = useState(true);
 
+  // Las consultas se piden en paralelo; un fallo aislado no bloquea el resto.
   useEffect(() => {
     let activo = true;
 
@@ -61,6 +91,12 @@ export default function Panel() {
     };
   }, []);
 
+  /**
+   * Ventas de los últimos 30 días para los indicadores.
+   *
+   * Se filtra comparando el texto `AAAA-MM-DD`, que ordena igual que la fecha:
+   * no hace falta convertir cada día a `Date` para saber si entra en el rango.
+   */
   const ventasMes = useMemo(() => {
     const desde = isoHaceDias(30);
     const dias = datos.porDia.filter((dia) => dia.dia >= desde);
@@ -71,7 +107,14 @@ export default function Panel() {
     };
   }, [datos.porDia]);
 
+  /**
+   * Últimos 7 días para el gráfico.
+   * La API los devuelve del más nuevo al más viejo, así que se toma la cabeza
+   * y se invierte para que las barras avancen de izquierda a derecha en el
+   * tiempo.
+   */
   const ultimaSemana = useMemo(() => datos.porDia.slice(0, 7).reverse(), [datos.porDia]);
+  /** Altura de referencia de las barras; el `1` evita dividir por cero. */
   const maximoSemana = Math.max(...ultimaSemana.map((dia) => dia.total), 1);
   const resumen = datos.inventario?.resumen;
 

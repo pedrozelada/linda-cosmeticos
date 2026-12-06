@@ -1,9 +1,19 @@
+/**
+ * Servicio de ventas: registro con descuento de stock y factura, anulación con
+ * reintegro, y consultas del historial.
+ *
+ * Es el módulo con más reglas propias: el precio puede venir del cliente o
+ * tomarse del catálogo, el pago debe cubrir el total y la factura se emite en
+ * el mismo acto. Nada de eso se parte: la venta, el kardex, el detalle y la
+ * factura se escriben en una sola transacción.
+ */
 import type pg from 'pg';
 import { consultar, consultarUno, transaccion } from '../../db/pool.ts';
 import { redondear } from '../../utils/dinero.ts';
 import { ApiError } from '../../utils/errors.ts';
 import type { venta_estado, venta_modalidad } from '../../tipos/bd.ts';
 
+/** Filtros del historial de ventas. */
 export interface FiltrosVentas {
   desde?: string;
   hasta?: string;
@@ -15,12 +25,14 @@ export interface FiltrosVentas {
   limite: number;
 }
 
+/** Una línea del carrito: producto, cantidad y precio opcional. */
 export interface ItemVenta {
   producto_id: number;
   cantidad: number;
   precio_unitario?: number;
 }
 
+/** Datos de entrada para registrar una venta y su factura. */
 export interface DatosVenta {
   modalidad: venta_modalidad;
   cliente_id?: number | null;
@@ -30,6 +42,7 @@ export interface DatosVenta {
   items: ItemVenta[];
 }
 
+/** Cabecera de venta con cliente, vendedor y factura, tal como sale de `CABECERA`. */
 interface FilaVenta {
   id: number;
   numero: number;
@@ -50,6 +63,7 @@ interface FilaVenta {
   factura_razon_social: string | null;
 }
 
+/** Línea de detalle de venta con el producto ya resuelto. */
 interface FilaItemVenta {
   id: number;
   producto_id: number;
@@ -61,6 +75,7 @@ interface FilaItemVenta {
   subtotal: number;
 }
 
+/** Consulta base de la cabecera de venta; `obtener` le agrega el filtro por id. */
 const CABECERA = `
   select v.id, v.numero, v.fecha, v.modalidad, v.estado, v.cliente_id,
          case when c.id is null then null else c.nombre || ' ' || c.apellido end as cliente,
@@ -74,6 +89,14 @@ const CABECERA = `
     left join cliente c  on c.id = v.cliente_id
     left join factura f  on f.venta_id = v.id`;
 
+/**
+ * Lista ventas con filtros y paginación.
+ *
+ * Recibe: `filtros` con rango de fechas, modalidad, estado, cliente, texto
+ * (número de venta, NIT o nombre) y paginación.
+ * Devuelve: `{ datos, meta }`; cada fila trae cliente, vendedor, totales,
+ * número y estado de la factura, y el conteo de líneas.
+ */
 export async function listar(filtros: FiltrosVentas) {
   const where = `($1::date is null or v.fecha >= $1::date)
              and ($2::date is null or v.fecha < ($2::date + 1))
@@ -128,6 +151,14 @@ export async function listar(filtros: FiltrosVentas) {
   };
 }
 
+/**
+ * Devuelve una venta con su detalle.
+ *
+ * Recibe: el id.
+ * Devuelve: la cabecera (cliente, vendedor, totales y factura) más `items` con
+ * producto, cantidad, precio unitario y subtotal.
+ * Lanza: 404 `VENTA_NO_ENCONTRADA`.
+ */
 export async function obtener(id: number): Promise<FilaVenta & { items: FilaItemVenta[] }> {
   const fila = await consultarUno<FilaVenta>(CABECERA + ' where v.id = $1', [id]);
 
@@ -150,10 +181,23 @@ export async function obtener(id: number): Promise<FilaVenta & { items: FilaItem
 }
 
 /**
- * R5.2: registro de la venta. Valida existencias disponibles, descuenta el
- * inventario con su movimiento de kardex y emite la factura en la misma
- * transacción, de modo que no quede una venta sin factura ni un stock alterado
- * sin respaldo.
+ * R5.2: registra una venta con su detalle, su kardex y su factura.
+ *
+ * Recibe: `datos` (modalidad, cliente o datos de factura, monto pagado e items)
+ * y el `usuarioId` que vende.
+ * Devuelve: la venta creada, ya releída con sus líneas y su factura.
+ * Lanza: 400 si un producto no existe o está dado de baja, si el cliente no
+ * existe o está inactivo, o si el pago no cubre el total; 409
+ * `STOCK_INSUFICIENTE` con el disponible por producto si alguna línea no alcanza.
+ *
+ * Antes de abrir la transacción se resuelven precios y totales: el precio de
+ * cada línea, si no viene, sale del catálogo, y los importes se redondean a dos
+ * decimales. Si no se indica pago, se asume pago exacto.
+ *
+ * Dentro de la transacción, y en este orden: inserta la venta, descuenta stock
+ * con `for update` por línea y su salida de kardex (R5.2.1), guarda el detalle y
+ * emite la factura. Si el stock falla en la última línea, se revierte toda la
+ * venta: nunca queda una venta sin factura ni un stock tocado sin respaldo.
  */
 export async function crear(datos: DatosVenta, usuarioId: number) {
   const productos = await consultar<{
@@ -290,7 +334,18 @@ export async function crear(datos: DatosVenta, usuarioId: number) {
   return obtener(id);
 }
 
-/** R5.4: anulación de la venta; reintegra el stock y anula la factura. */
+/**
+ * R5.4: anula una venta registrada.
+ *
+ * Recibe: el id de la venta y el `usuarioId` que anula.
+ * Devuelve: la venta en estado `anulada`.
+ * Lanza: 409 `ESTADO_INVALIDO` si ya estaba anulada.
+ *
+ * En una transacción: por cada línea devuelve las unidades al inventario con su
+ * movimiento de kardex (origen `ajuste`, para distinguirlo de una devolución
+ * del cliente), anula la venta y anula su factura. El detalle no se borra: el
+ * historial debe seguir mostrando qué se vendió.
+ */
 export async function anular(id: number, usuarioId: number) {
   const venta = await obtener(id);
 

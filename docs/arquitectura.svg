@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6D3B46"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="860" fill="#FBF6F5"/>
+
+  <text x="60" y="66" font-size="30" font-weight="700" fill="#4E2A32">Arquitectura de Linda Cosméticos</text>
+  <text x="60" y="96" font-size="15" fill="#7A5560">React + Vite · API Express con SQL puro · PostgreSQL en Supabase</text>
+
+  <text x="60" y="152" font-size="11" letter-spacing="1.6" font-weight="600" fill="#A85C68">NAVEGADOR</text>
+  <text x="460" y="152" font-size="11" letter-spacing="1.6" font-weight="600" fill="#A85C68">API · server/src</text>
+  <text x="930" y="152" font-size="11" letter-spacing="1.6" font-weight="600" fill="#A85C68">DATOS</text>
+
+  <!-- Columna del cliente -->
+  <rect x="60" y="180" width="310" height="430" rx="14" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="84" y="216" font-size="17" font-weight="700" fill="#6D3B46">Interfaz React 18 + Vite</text>
+  <text x="84" y="238" font-size="12.5" fill="#7A5560">client/ · localhost:5173</text>
+
+  <circle cx="88" cy="276" r="3.5" fill="#B76E79"/>
+  <text x="102" y="281" font-size="13.5" fill="#4E2A32">main.tsx monta App.tsx</text>
+
+  <circle cx="88" cy="314" r="3.5" fill="#B76E79"/>
+  <text x="102" y="319" font-size="13.5" fill="#4E2A32">sesion/contexto.tsx: sesión y puede()</text>
+
+  <circle cx="88" cy="352" r="3.5" fill="#B76E79"/>
+  <text x="102" y="357" font-size="13.5" fill="#4E2A32">paginas/: una carpeta por módulo</text>
+
+  <circle cx="88" cy="390" r="3.5" fill="#B76E79"/>
+  <text x="102" y="395" font-size="13.5" fill="#4E2A32">componentes/: Layout, Icono, ui.tsx</text>
+
+  <circle cx="88" cy="428" r="3.5" fill="#B76E79"/>
+  <text x="102" y="433" font-size="13.5" fill="#4E2A32">api/cliente.ts: fetch con cookies</text>
+
+  <circle cx="88" cy="466" r="3.5" fill="#B76E79"/>
+  <text x="102" y="471" font-size="13.5" fill="#4E2A32">dominio/modulos.ts: menú y rutas</text>
+
+  <circle cx="88" cy="504" r="3.5" fill="#B76E79"/>
+  <text x="102" y="509" font-size="13.5" fill="#4E2A32">estilos/global.css: sistema de diseño</text>
+
+  <circle cx="88" cy="542" r="3.5" fill="#B76E79"/>
+  <text x="102" y="547" font-size="13.5" fill="#4E2A32">utils/formato.ts: Bs y fechas</text>
+
+  <text x="84" y="588" font-size="11.5" fill="#9C7A83">La cookie lc_token viaja en cada /api</text>
+
+  <!-- Flecha cliente → API -->
+  <path d="M 370 400 H 415 V 226 H 460" stroke="#6D3B46" stroke-width="1.8" fill="none" marker-end="url(#flecha)"/>
+  <text x="376" y="418" font-size="11.5" fill="#7A5560">HTTP /api</text>
+
+  <!-- app.ts -->
+  <rect x="460" y="180" width="380" height="92" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="482" y="210" font-size="16" font-weight="700" fill="#6D3B46">app.ts</text>
+  <text x="482" y="234" font-size="12.5" fill="#7A5560">cors · express.json · cookieParser</text>
+  <text x="482" y="254" font-size="12.5" fill="#7A5560">13 routers bajo /api y GET /api/salud</text>
+
+  <!-- middlewares -->
+  <rect x="460" y="302" width="380" height="92" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="482" y="332" font-size="16" font-weight="700" fill="#6D3B46">middlewares/auth.ts</text>
+  <text x="482" y="356" font-size="12.5" fill="#7A5560">autenticar: valida el JWT y recarga la sesión</text>
+  <text x="482" y="376" font-size="12.5" fill="#7A5560">autorizar: matriz rol × módulo</text>
+
+  <!-- routes -->
+  <rect x="460" y="424" width="380" height="92" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="482" y="454" font-size="16" font-weight="700" fill="#6D3B46">modules/*.routes.ts</text>
+  <text x="482" y="478" font-size="12.5" fill="#7A5560">zod: validar y leerQuery</text>
+  <text x="482" y="498" font-size="12.5" fill="#7A5560">permiso por ruta · respuesta HTTP</text>
+
+  <!-- services -->
+  <rect x="460" y="546" width="380" height="92" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="482" y="576" font-size="16" font-weight="700" fill="#6D3B46">modules/*.service.ts</text>
+  <text x="482" y="600" font-size="12.5" fill="#7A5560">reglas de negocio · transacciones</text>
+  <text x="482" y="620" font-size="12.5" fill="#7A5560">SQL con parámetros</text>
+
+  <!-- pool -->
+  <rect x="460" y="668" width="380" height="92" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="482" y="698" font-size="16" font-weight="700" fill="#6D3B46">db/pool.ts</text>
+  <text x="482" y="722" font-size="12.5" fill="#7A5560">consultar · consultarUno</text>
+  <text x="482" y="742" font-size="12.5" fill="#7A5560">transaccion: begin / commit / rollback</text>
+
+  <!-- Flechas de la columna API -->
+  <path d="M 650 272 V 302" stroke="#6D3B46" stroke-width="1.8" marker-end="url(#flecha)"/>
+  <path d="M 650 394 V 424" stroke="#6D3B46" stroke-width="1.8" marker-end="url(#flecha)"/>
+  <path d="M 650 516 V 546" stroke="#6D3B46" stroke-width="1.8" marker-end="url(#flecha)"/>
+  <path d="M 650 638 V 668" stroke="#6D3B46" stroke-width="1.8" marker-end="url(#flecha)"/>
+
+  <!-- Base de datos -->
+  <rect x="930" y="180" width="300" height="330" rx="14" fill="#6D3B46"/>
+  <text x="954" y="216" font-size="17" font-weight="700" fill="#F7E7E9">PostgreSQL · Supabase</text>
+  <text x="954" y="240" font-size="12.5" fill="#E8C9CE">base compartida del sistema</text>
+
+  <circle cx="958" cy="282" r="3" fill="#E8C9CE"/>
+  <text x="972" y="287" font-size="13" fill="#FBF6F5">17 tablas · 7 vistas</text>
+
+  <circle cx="958" cy="316" r="3" fill="#E8C9CE"/>
+  <text x="972" y="321" font-size="13" fill="#FBF6F5">enums · triggers · secuencias</text>
+
+  <circle cx="958" cy="350" r="3" fill="#E8C9CE"/>
+  <text x="972" y="355" font-size="13" fill="#FBF6F5">rol_permiso: matriz de permisos</text>
+
+  <circle cx="958" cy="384" r="3" fill="#E8C9CE"/>
+  <text x="972" y="389" font-size="13" fill="#FBF6F5">movimiento_inventario: kardex</text>
+
+  <circle cx="958" cy="418" r="3" fill="#E8C9CE"/>
+  <text x="972" y="423" font-size="13" fill="#FBF6F5">parametro: reglas configurables</text>
+
+  <circle cx="958" cy="452" r="3" fill="#E8C9CE"/>
+  <text x="972" y="457" font-size="13" fill="#FBF6F5">integridad · transacciones</text>
+
+  <!-- Flecha pool → base -->
+  <path d="M 840 714 H 1000 V 510" stroke="#6D3B46" stroke-width="1.8" fill="none" marker-end="url(#flecha)"/>
+  <text x="852" y="704" font-size="11.5" fill="#7A5560">SQL con pg</text>
+
+  <!-- Scripts -->
+  <rect x="930" y="590" width="300" height="110" rx="12" fill="#FFFFFF" stroke="#E3CFD3" stroke-width="1.5"/>
+  <text x="952" y="620" font-size="16" font-weight="700" fill="#6D3B46">scripts/*.mjs</text>
+  <text x="952" y="644" font-size="12.5" fill="#7A5560">db:apply · db:reset · db:backup</text>
+  <text x="952" y="666" font-size="12.5" fill="#7A5560">aplican database/01 … 05</text>
+  <text x="952" y="686" font-size="11.5" fill="#9C7A83">con DATABASE_URL o Management API</text>
+
+  <path d="M 1080 590 V 510" stroke="#6D3B46" stroke-width="1.8" marker-end="url(#flecha)"/>
+
+  <text x="60" y="820" font-size="12" fill="#7A5560">Las flechas indican dependencia en tiempo de ejecución. El navegador nunca habla con la base: todo pasa por la API.</text>
+</svg>

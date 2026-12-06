@@ -1,3 +1,10 @@
+/**
+ * Pestaña de proveedores: listado con la cantidad de productos que abastece
+ * cada uno y alta/edición en un modal.
+ *
+ * El NIT es la identidad del proveedor: la API rechaza duplicados y el modal
+ * lo recuerda en su descripción.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Proveedor } from '../../api/tipos.ts';
@@ -5,6 +12,11 @@ import { Aviso, Modal, SinResultados } from '../../componentes/ui.tsx';
 import { useSesion } from '../../sesion/contexto.tsx';
 import { numero } from '../../utils/formato.ts';
 
+/**
+ * Datos del modal.
+ * `id` en `null` significa alta; con un número, edición de ese proveedor.
+ * Los campos son texto porque así los edita el usuario.
+ */
 interface Formulario {
   id: number | null;
   nombreEmpresa: string;
@@ -13,6 +25,12 @@ interface Formulario {
   email: string;
 }
 
+/**
+ * Pestaña de proveedores.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: la tabla, el botón de alta y el modal de edición.
+ */
 export default function Proveedores() {
   const { puede } = useSesion();
   const [datos, setDatos] = useState<Proveedor[]>([]);
@@ -22,6 +40,12 @@ export default function Proveedores() {
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  /**
+   * Vuelve a pedir el listado completo de proveedores.
+   *
+   * Sin paginación por la misma razón que las categorías: son pocos y se
+   * necesitan todos en el selector de compras.
+   */
   function cargar() {
     setCargando(true);
     api
@@ -33,6 +57,14 @@ export default function Proveedores() {
 
   useEffect(cargar, []);
 
+  /**
+   * Crea o actualiza el proveedor.
+   *
+   * Recibe el evento del formulario y lo cancela.
+   * Envía los datos con los contactos vacíos omitidos y, si la API acepta,
+   * cierra el modal y recarga. Un NIT repetido vuelve como 409 y se muestra
+   * en el aviso sin perder lo escrito.
+   */
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
     if (!formulario) return;

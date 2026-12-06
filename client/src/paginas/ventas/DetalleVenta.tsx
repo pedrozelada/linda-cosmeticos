@@ -1,14 +1,33 @@
+/**
+ * Comprobante de una venta en un modal: líneas, totales y datos de factura.
+ * Es de solo lectura: no permite editar ni anular desde acá.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { VentaDetalle as Venta } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 import { bs, fechaHora } from '../../utils/formato.ts';
 
+/**
+ * Props del detalle.
+ * - `ventaId`: id de la venta a pedir.
+ * - `onCerrar`: cierra el modal.
+ */
 interface Props {
   ventaId: number;
   onCerrar: () => void;
 }
 
+/**
+ * Carga y muestra una venta.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: el modal con la cabecera, las líneas y los totales; mientras
+ * carga muestra un texto y, si falla, el error de la API.
+ *
+ * Se pide siempre al abrir, en lugar de recibir la fila del listado: así el
+ * comprobante muestra el estado actual de la venta, no el de la tabla.
+ */
 export default function DetalleVenta({ ventaId, onCerrar }: Props) {
   const [venta, setVenta] = useState<Venta | null>(null);
   const [error, setError] = useState<string | null>(null);

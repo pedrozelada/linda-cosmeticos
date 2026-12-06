@@ -1,3 +1,10 @@
+/**
+ * Punto de venta: arma el carrito, calcula total y cambio solo para mostrar y
+ * envía la venta; el servidor valida el stock y emite la factura.
+ *
+ * Los importes de esta pantalla son una vista previa: el total, el cambio y el
+ * número de factura que valen son los que devuelve la API al registrar.
+ */
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Cliente, Paginado, Producto, VentaDetalle } from '../../api/tipos.ts';
@@ -5,12 +12,24 @@ import { Aviso, SinResultados } from '../../componentes/ui.tsx';
 import { bs } from '../../utils/formato.ts';
 import DetalleVenta from './DetalleVenta.tsx';
 
+/**
+ * Línea del carrito.
+ * `precio` se guarda al agregar para que el total no cambie si el catálogo se
+ * recarga a mitad de la venta.
+ */
 interface Linea {
   productoId: number;
   cantidad: number;
   precio: number;
 }
 
+/**
+ * Formulario de venta completo.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: carrito, datos de cobro y, después de registrar, el comprobante
+ * con la opción de verlo o empezar otra venta.
+ */
 export default function NuevaVenta() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -27,6 +46,9 @@ export default function NuevaVenta() {
   const [registrada, setRegistrada] = useState<VentaDetalle | null>(null);
   const [verDetalle, setVerDetalle] = useState(false);
 
+  // Productos activos y clientes para los selectores, en paralelo. Si fallan
+  // los clientes se puede vender igual a consumidor final; si falla el
+  // catálogo no hay nada que vender, así que ese error sí se muestra.
   useEffect(() => {
     api
       .get<Paginado<Producto>>('/productos?limite=100&activo=true')
@@ -39,16 +61,35 @@ export default function NuevaVenta() {
       .catch(() => undefined);
   }, []);
 
+  /**
+   * Total del carrito.
+   * Redondea a dos decimales solo para mostrar; el servidor vuelve a calcular
+   * precios, subtotales y total antes de guardar.
+   */
   const total = useMemo(
     () => Math.round(lineas.reduce((suma, linea) => suma + linea.precio * linea.cantidad, 0) * 100) / 100,
     [lineas]
   );
 
+  /**
+   * Cobro y cambio estimados, solo para mostrar.
+   * Si el campo de pago está vacío se asume pago exacto; el cambio nunca se
+   * muestra negativo porque el servidor rechaza un pago insuficiente.
+   */
   const montoPagado = pagado === '' ? total : Number(pagado);
   const cambio = Math.max(0, Math.round((montoPagado - total) * 100) / 100);
 
+  /** Producto seleccionado al agregar una línea. */
   const producto = productos.find((item) => item.id === Number(productoId));
 
+  /**
+   * Agrega unidades al carrito.
+   *
+   * Recibe el producto y la cantidad elegidos en los selectores.
+   * Valida que la cantidad sea un entero positivo (los `input type=number`
+   * aceptan texto intermedio) y, si el producto ya está en el carrito, suma
+   * unidades en lugar de duplicar la línea.
+   */
   function agregar() {
     if (!producto) return;
 
@@ -75,10 +116,19 @@ export default function NuevaVenta() {
     setCantidad('1');
   }
 
+  /** Elimina la línea del carrito; el total y el cambio se recalculan solos. */
   function quitar(productoIdLinea: number) {
     setLineas((previas) => previas.filter((linea) => linea.productoId !== productoIdLinea));
   }
 
+  /**
+   * Registra la venta.
+   *
+   * Envía modalidad, cliente o datos de factura, monto pagado y las líneas con
+   * el precio mostrado. Si el servidor acepta, guarda la venta devuelta y
+   * limpia el formulario; un 409 de stock se muestra tal cual, con el
+   * disponible que informa la API.
+   */
   async function registrar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);

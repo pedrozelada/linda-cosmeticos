@@ -1,3 +1,11 @@
+/**
+ * Catálogo de productos: búsqueda, filtros, paginación, alta/edición y baja
+ * lógica (no se borra: se cambia `activo`).
+ *
+ * Cada cambio de filtro vuelve a la primera página y cada acción que modifica
+ * datos incrementa `recarga`, que dispara de nuevo la consulta del listado y
+ * de las listas auxiliares.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Categoria, Paginado, Producto, Proveedor } from '../../api/tipos.ts';
@@ -6,8 +14,21 @@ import { useSesion } from '../../sesion/contexto.tsx';
 import { bs, numero } from '../../utils/formato.ts';
 import FormularioProducto from './FormularioProducto.tsx';
 
+/**
+ * Filtro de estado.
+ * `todos` no envía el parámetro `activo`, así el backend no filtra.
+ */
 type Estado = 'activos' | 'inactivos' | 'todos';
 
+/**
+ * Listado paginado de productos con sus acciones.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: filtros, tabla, paginador y el modal de alta/edición.
+ *
+ * Los botones de crear y editar se ocultan sin permiso; el listado en sí ya
+ * lo garantiza la ruta (sin `productos/ver` no se llega a esta pantalla).
+ */
 export default function Catalogo() {
   const { puede } = useSesion();
   const [busqueda, setBusqueda] = useState('');
@@ -25,6 +46,8 @@ export default function Catalogo() {
   const [recarga, setRecarga] = useState(0);
   const [ocupado, setOcupado] = useState<number | null>(null);
 
+  // Retrasa 350 ms la búsqueda: se pide la API cuando la persona deja de
+  // escribir, no en cada tecla, y cualquier búsqueda nueva vuelve a la página 1.
   useEffect(() => {
     const temporizador = setTimeout(() => {
       setQ(busqueda.trim());
@@ -34,6 +57,8 @@ export default function Catalogo() {
     return () => clearTimeout(temporizador);
   }, [busqueda]);
 
+  // Categorías y proveedores alimentan los filtros y el formulario. Se releen
+  // cuando cambia `recarga` porque el modal puede haber creado alguno.
   useEffect(() => {
     Promise.all([
       api.get<{ datos: Categoria[] }>('/categorias'),
@@ -46,6 +71,9 @@ export default function Catalogo() {
       .catch(() => undefined);
   }, [recarga]);
 
+  // Listado paginado: se rehace cuando cambian filtros, página o recarga.
+  // La bandera `activo` descarta la respuesta de una petición vieja si los
+  // filtros cambiaron mientras estaba en vuelo.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -77,6 +105,14 @@ export default function Catalogo() {
     };
   }, [q, categoria, estado, pagina, recarga]);
 
+  /**
+   * Da de baja o reactiva el producto.
+   *
+   * Recibe: el producto de la fila.
+   * Envía `{ activo }` al endpoint de estado (el servidor hace la baja lógica)
+   * y, si sale bien, avisa y recarga el listado. `ocupado` deshabilita el botón
+   * de esa fila mientras la petición está en curso.
+   */
   async function alternarEstado(producto: Producto) {
     setOcupado(producto.id);
     setError(null);

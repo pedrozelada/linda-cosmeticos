@@ -1,14 +1,36 @@
+/**
+ * Solicitud de devolución: se elige una venta registrada, el producto y la
+ * cantidad; el servidor valida el plazo y las unidades disponibles.
+ *
+ * La interfaz limita la cantidad al total de la línea elegida, pero el control
+ * definitivo es del servidor: contempla las devoluciones anteriores de la
+ * misma línea y el plazo configurado.
+ */
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Devolucion, Paginado, VentaDetalle, VentaResumen } from '../../api/tipos.ts';
 import { Aviso, Modal } from '../../componentes/ui.tsx';
 import { bs, fechaCorta } from '../../utils/formato.ts';
 
+/**
+ * Props del modal.
+ * - `onCerrar`: cierra sin registrar.
+ * - `onCreada`: recibe la devolución creada para avisar y recargar.
+ */
 interface Props {
   onCerrar: () => void;
   onCreada: (devolucion: Devolucion) => void;
 }
 
+/**
+ * Formulario de solicitud de devolución.
+ *
+ * Recibe las props descritas arriba.
+ * Renderiza: selector de venta, selector de producto, cantidad y motivo.
+ *
+ * La venta se elige por número entre las registradas de los últimos 50
+ * movimientos; al elegirla se cargan sus líneas por separado.
+ */
 export default function NuevaDevolucion({ onCerrar, onCreada }: Props) {
   const [ventas, setVentas] = useState<VentaResumen[]>([]);
   const [ventaId, setVentaId] = useState('');
@@ -19,6 +41,8 @@ export default function NuevaDevolucion({ onCerrar, onCreada }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // Ventas registradas, candidatas a devolución. Las anuladas no se ofrecen:
+  // el servidor también las rechazaría.
   useEffect(() => {
     api
       .get<Paginado<VentaResumen>>('/ventas?estado=registrada&limite=50')
@@ -26,6 +50,9 @@ export default function NuevaDevolucion({ onCerrar, onCreada }: Props) {
       .catch(() => setError('No se pudo cargar el historial de ventas'));
   }, []);
 
+  // Al elegir venta se cargan sus líneas y se preselecciona la primera, con
+  // cantidad 1. Al limpiar la selección se borra el detalle para no enviar una
+  // línea de otra venta.
   useEffect(() => {
     if (!ventaId) {
       setVenta(null);
@@ -43,8 +70,17 @@ export default function NuevaDevolucion({ onCerrar, onCreada }: Props) {
       .catch(() => setError('No se pudo cargar la venta seleccionada'));
   }, [ventaId]);
 
+/** Línea de la venta seleccionada (limita la cantidad máxima). */
   const linea = venta?.items.find((item) => item.id === Number(detalleId));
 
+  /**
+   * Registra la solicitud.
+   *
+   * Envía venta, línea, cantidad y motivo. El servidor responde con errores
+   * explicativos si la venta no admite devolución, si la línea no le pertenece,
+   * si pasó el plazo (`FUERA_DE_PLAZO`) o si la cantidad supera lo vendido
+   * (`CANTIDAD_EXCEDIDA`); esos mensajes se muestran tal cual.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);

@@ -1,7 +1,16 @@
+/**
+ * Servicio de roles: lee y actualiza la matriz `rol_permiso` con sus reglas de
+ * coherencia (R1.3).
+ *
+ * La matriz es la que consulta `cargarSesion`, así que un cambio acá se aplica
+ * en la siguiente petición del usuario afectado: no hace falta que vuelva a
+ * iniciar sesión.
+ */
 import { consultar, consultarUno, transaccion } from '../../db/pool.ts';
 import { permisosVacios, MODULOS, type Modulo, type Permiso, type Permisos } from '../../dominio/modulos.ts';
 import { ApiError } from '../../utils/errors.ts';
 
+/** Rol del sistema expuesto a la interfaz. */
 export interface RolDto {
   id: number;
   codigo: string;
@@ -9,6 +18,7 @@ export interface RolDto {
   descripcion: string | null;
 }
 
+/** Fila de la tabla `rol`. */
 interface FilaRol {
   id: number;
   codigo: string;
@@ -16,12 +26,27 @@ interface FilaRol {
   descripcion: string | null;
 }
 
+/** Permiso de un módulo tal como llega en el cuerpo del PUT. */
 export type PermisoEntrada = Permiso & { modulo: Modulo };
 
+/**
+ * Lista los roles disponibles.
+ *
+ * Devuelve: todos los roles ordenados por id, con código, nombre y descripción.
+ * Se usan para asignar un rol a un usuario y para elegir qué matriz editar.
+ */
 export async function listarRoles(): Promise<RolDto[]> {
   return consultar<FilaRol>('select id, codigo, nombre, descripcion from rol order by id');
 }
 
+/**
+ * Busca un rol por id.
+ *
+ * Recibe: el id del rol.
+ * Devuelve: el rol.
+ * Lanza: 404 `ROL_NO_ENCONTRADO`; lo usan tanto la lectura como la escritura de
+ * permisos.
+ */
 async function obtenerRol(rolId: number): Promise<RolDto> {
   const fila = await consultarUno<FilaRol>(
     'select id, codigo, nombre, descripcion from rol where id = $1',
@@ -35,6 +60,14 @@ async function obtenerRol(rolId: number): Promise<RolDto> {
   return fila;
 }
 
+/**
+ * Devuelve la matriz de permisos de un rol.
+ *
+ * Recibe: el id del rol.
+ * Devuelve: `{ rol, permisos }` con los ocho módulos; los que no tienen fila en
+ * `rol_permiso` quedan con las cuatro acciones en `false` (denegado por
+ * omisión).
+ */
 export async function permisosDe(rolId: number): Promise<{ rol: RolDto; permisos: Permisos }> {
   const rol = await obtenerRol(rolId);
   const permisos = permisosVacios();
@@ -56,6 +89,20 @@ export async function permisosDe(rolId: number): Promise<{ rol: RolDto; permisos
   return { rol, permisos };
 }
 
+/**
+ * Reemplaza la matriz de permisos de un rol.
+ *
+ * Recibe: el id del rol y `entrada`, una fila por módulo con las cuatro
+ * acciones.
+ * Devuelve: `{ rol, permisos }` releídos de la base, ya con lo guardado.
+ * Lanza: 404 si el rol no existe, 400 `MATRIZ_INCOMPLETA` si no vienen los
+ * ocho módulos, y `PERMISOS_INCOHERENTES` si un módulo tiene acciones sin
+ * `ver` o si el rol Propietario pierde acceso a algún módulo (R1.3.2).
+ *
+ * Se guarda con `insert ... on conflict do update` módulo por módulo dentro de
+ * una transacción: cada fila se pisa con lo enviado y no queda una matriz a
+ * medio actualizar.
+ */
 export async function actualizarPermisos(
   rolId: number,
   entrada: PermisoEntrada[]

@@ -1,3 +1,16 @@
+/**
+ * Tipos compartidos con la API: reflejan las respuestas del backend para que
+ * las páginas trabajen con datos tipados.
+ *
+ * No generan código ni se validan en tiempo de ejecución: son un contrato
+ * escrito a mano. Si el backend cambia un campo, el compilador avisa en las
+ * páginas que lo usan, pero la API no se consulta para verificarlo.
+ *
+ * Los DTO de productos, clientes y usuarios vienen en camelCase (el servicio
+ * los convierte); los listados de inventario, kardex y reportes conservan
+ * snake_case porque el backend devuelve las filas de la vista tal cual.
+ */
+/** Módulos del sistema (mismas claves que `rol_permiso`). */
 export type Modulo =
   | 'dashboard'
   | 'productos'
@@ -8,10 +21,13 @@ export type Modulo =
   | 'reportes'
   | 'usuarios';
 
+/** Acciones de la matriz de permisos. */
 export type Accion = 'ver' | 'crear' | 'editar' | 'eliminar';
 
+/** Permisos del usuario por módulo y acción. */
 export type Permisos = Record<Modulo, Record<Accion, boolean>>;
 
+/** Sesión que devuelven `/auth/me` y `/auth/login`. */
 export interface UsuarioSesion {
   id: number;
   nombre: string;
@@ -20,11 +36,17 @@ export interface UsuarioSesion {
   permisos: Permisos;
 }
 
+/**
+ * Envoltura estándar de los listados paginados.
+ * `meta` trae el total sin filtrar por página, que es lo que necesita el
+ * paginador para calcular cuántas páginas hay.
+ */
 export interface Paginado<T> {
   datos: T[];
   meta: { pagina: number; limite: number; total: number; totalPaginas: number };
 }
 
+/** Resumen valorizado del inventario (panel y reportes). */
 export interface ResumenInventario {
   resumen: {
     productos: number;
@@ -37,6 +59,7 @@ export interface ResumenInventario {
   porCategoria: Array<{ categoria: string; productos: number; unidades: number; valor_venta: number }>;
 }
 
+/** Una fila del reporte de ventas agrupadas por día. */
 export interface VentasDelDia {
   dia: string;
   cantidad_ventas: number;
@@ -44,6 +67,7 @@ export interface VentasDelDia {
   ticket_promedio: number;
 }
 
+/** Producto con su categoría, proveedor e inventario. */
 export interface Producto {
   id: number;
   codigo: string;
@@ -65,6 +89,7 @@ export interface Producto {
   };
 }
 
+/** Categoría con su cantidad de productos. */
 export interface Categoria {
   id: number;
   nombre: string;
@@ -72,6 +97,7 @@ export interface Categoria {
   productos: number;
 }
 
+/** Proveedor con su cantidad de productos. */
 export interface Proveedor {
   id: number;
   nombreEmpresa: string;
@@ -81,6 +107,7 @@ export interface Proveedor {
   productos: number;
 }
 
+/** Fila del listado de existencias. */
 export interface ItemInventario {
   producto_id: number;
   codigo: string;
@@ -96,6 +123,7 @@ export interface ItemInventario {
   bajo_stock: boolean;
 }
 
+/** Movimiento del kardex con su saldo y usuario. */
 export interface MovimientoKardex {
   id: number;
   fecha: string;
@@ -111,6 +139,7 @@ export interface MovimientoKardex {
   usuario: string;
 }
 
+/** Cliente usado en ventas. */
 export interface Cliente {
   id: number;
   nit: string;
@@ -121,6 +150,7 @@ export interface Cliente {
   activo: boolean;
 }
 
+/** Línea de detalle de una venta. */
 export interface LineaVenta {
   id: number;
   producto_id: number;
@@ -132,6 +162,7 @@ export interface LineaVenta {
   subtotal: number;
 }
 
+/** Fila del historial de ventas. */
 export interface VentaResumen {
   id: number;
   numero: number;
@@ -148,6 +179,7 @@ export interface VentaResumen {
   items: number;
 }
 
+/** Venta completa con sus líneas y datos de factura. */
 export interface VentaDetalle extends Omit<VentaResumen, 'items'> {
   cliente_id: number | null;
   nit: string | null;
@@ -157,6 +189,7 @@ export interface VentaDetalle extends Omit<VentaResumen, 'items'> {
   items: LineaVenta[];
 }
 
+/** Línea de detalle de una compra. */
 export interface LineaCompra {
   id: number;
   producto_id: number;
@@ -167,6 +200,7 @@ export interface LineaCompra {
   subtotal: number;
 }
 
+/** Fila del historial de compras. */
 export interface CompraResumen {
   id: number;
   numero: number;
@@ -181,12 +215,14 @@ export interface CompraResumen {
   fecha_recepcion: string | null;
 }
 
+/** Compra completa con sus líneas y observación. */
 export interface CompraDetalle extends Omit<CompraResumen, 'items'> {
   proveedor_id: number;
   observacion: string | null;
   items: LineaCompra[];
 }
 
+/** Devolución con la venta, el producto y los usuarios intervinientes. */
 export interface Devolucion {
   id: number;
   numero: number;
@@ -216,6 +252,7 @@ export interface Devolucion {
   autorizado_por: string | null;
 }
 
+/** Cuenta de usuario con su rol. */
 export interface Usuario {
   id: number;
   nombre: string;
@@ -228,6 +265,7 @@ export interface Usuario {
   rol: { id: number; codigo: string; nombre: string };
 }
 
+/** Rol del sistema. */
 export interface Rol {
   id: number;
   codigo: string;
@@ -235,12 +273,14 @@ export interface Rol {
   descripcion: string | null;
 }
 
+/** Parámetro configurable del sistema. */
 export interface Parametro {
   clave: string;
   valor: string;
   descripcion: string | null;
 }
 
+/** Totales y conteos por estado del reporte de compras. */
 export interface ResumenCompras {
   cantidad: number;
   total: number;
@@ -250,6 +290,7 @@ export interface ResumenCompras {
   anuladas: number;
 }
 
+/** Fila del reporte de compras. */
 export interface CompraReporte {
   id: number;
   numero: number;
@@ -261,6 +302,7 @@ export interface CompraReporte {
   fecha_recepcion: string | null;
 }
 
+/** Fila del ranking de productos más vendidos. */
 export interface ProductoMasVendido {
   producto_id: number;
   codigo: string;
@@ -271,6 +313,7 @@ export interface ProductoMasVendido {
   monto_total: number;
 }
 
+/** Fila de la alerta de bajo stock. */
 export interface ProductoBajoStock {
   producto_id: number;
   codigo: string;

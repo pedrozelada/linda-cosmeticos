@@ -1,7 +1,19 @@
+/**
+ * Pantalla de inicio de sesión: único punto público de la aplicación.
+ *
+ * No guarda el token: la API lo deja en la cookie `lc_token` y esta pantalla
+ * solo conserva lo que se escribe mientras se envía el formulario.
+ */
 import { useState, type FormEvent } from 'react';
 import { ErrorApi } from '../api/cliente.ts';
 import { useSesion } from '../sesion/contexto.tsx';
 
+/**
+ * Formulario de credenciales.
+ *
+ * Recibe las acciones de `useSesion` (no tiene props).
+ * Renderiza: la pantalla partida en marca y formulario.
+ */
 export default function Login() {
   const { iniciarSesion } = useSesion();
   const [usuario, setUsuario] = useState('');
@@ -9,6 +21,14 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
+  /**
+   * Envía las credenciales al contexto de sesión.
+   *
+   * Recibe el evento del formulario y lo cancela para no recargar la página.
+   * Si la API responde con `ErrorApi` muestra su mensaje; si el `fetch` ni
+   * siquiera llegó, avisa que la API puede estar apagada. `enviando` evita dos
+   * envíos seguidos con el mismo botón.
+   */
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);
@@ -79,6 +99,7 @@ export default function Login() {
             {enviando ? 'Ingresando…' : 'Ingresar'}
           </button>
 
+          {/* Cuentas de demostración del taller: coinciden con el seed de la base. */}
           <div className="ingreso__ayuda">
             <strong>Cuentas de demostración</strong>
             <span>linda · andrea · rocio · carla · valeria</span>

@@ -1,3 +1,11 @@
+/**
+ * Módulo Devoluciones: listado por estado y acceso a las acciones de cada
+ * etapa (evaluar, autorizar, completar o rechazar).
+ *
+ * Las acciones visibles dependen del estado: pendiente se evalúa o se rechaza,
+ * evaluada se autoriza y autorizada se completa. Cada una abre
+ * `GestionDevolucion` con el formulario que le corresponde.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type { Devolucion, Paginado } from '../../api/tipos.ts';
@@ -7,6 +15,11 @@ import { bs, fechaCorta } from '../../utils/formato.ts';
 import GestionDevolucion, { type AccionDevolucion } from './GestionDevolucion.tsx';
 import NuevaDevolucion from './NuevaDevolucion.tsx';
 
+/**
+ * Nombre y color de cada estado de devolución.
+ * `no_procede` existe en el esquema pero hoy no lo genera ningún flujo, por
+ * eso no aparece en el filtro ni en la tabla.
+ */
 const ESTADOS: Array<{ valor: string; nombre: string; estilo: string }> = [
   { valor: 'pendiente', nombre: 'Pendiente', estilo: 'etiqueta--aviso' },
   { valor: 'evaluada', nombre: 'Evaluada', estilo: 'etiqueta--neutra' },
@@ -15,6 +28,13 @@ const ESTADOS: Array<{ valor: string; nombre: string; estilo: string }> = [
   { valor: 'rechazada', nombre: 'Rechazada', estilo: 'etiqueta--alerta' },
 ];
 
+/**
+ * Listado y gestión de devoluciones.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: filtro por estado, tabla con acciones, el alta de solicitud y el
+ * modal de gestión.
+ */
 export default function Devoluciones() {
   const { puede } = useSesion();
   const [estado, setEstado] = useState('');
@@ -27,6 +47,8 @@ export default function Devoluciones() {
   const [gestion, setGestion] = useState<{ devolucion: Devolucion; accion: AccionDevolucion } | null>(null);
   const [recarga, setRecarga] = useState(0);
 
+  // Listado paginado: se rehace al cambiar el filtro, la página o tras una
+  // acción. La bandera `activo` descarta respuestas viejas.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -55,6 +77,7 @@ export default function Devoluciones() {
     };
   }, [estado, pagina, recarga]);
 
+  /** Estilo y nombre del estado para la tabla, con respaldo si llega uno nuevo. */
   const estiloEstado = (valor: string) => ESTADOS.find((item) => item.valor === valor)?.estilo ?? 'etiqueta--neutra';
   const nombreEstado = (valor: string) => ESTADOS.find((item) => item.valor === valor)?.nombre ?? valor;
 

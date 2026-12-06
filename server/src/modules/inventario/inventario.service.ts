@@ -1,9 +1,19 @@
+/**
+ * Servicio de inventario: consultas de existencias y kardex, y el ingreso de
+ * mercadería que suma stock dentro de una transacción.
+ *
+ * El stock nunca se edita a mano: desde la interfaz solo se cambian `stock_minimo`
+ * y `ubicacion`. Las unidades se mueven únicamente por movimientos de kardex
+ * (`movimiento_inventario`), que dejan el rastro de cada cambio de saldo;
+ * `inventario.stock_actual` es el contador vigente que se muestra.
+ */
 import type pg from 'pg';
 import { consultar, consultarUno } from '../../db/pool.ts';
 import { construirActualizacion } from '../../utils/actualizacion.ts';
 import { ApiError } from '../../utils/errors.ts';
 import type { movimiento_origen, movimiento_tipo } from '../../tipos/bd.ts';
 
+/** Filtros del listado de existencias. */
 export interface FiltrosInventario {
   q?: string;
   categoria?: string;
@@ -12,12 +22,14 @@ export interface FiltrosInventario {
   limite: number;
 }
 
+/** Una línea de ingreso: producto, cantidad y costo opcional. */
 export interface ItemIngreso {
   producto_id: number;
   cantidad: number;
   costo_unitario?: number;
 }
 
+/** Datos completos de un ingreso de mercadería. */
 export interface DatosIngreso {
   items: ItemIngreso[];
   observacion?: string;
@@ -26,6 +38,14 @@ export interface DatosIngreso {
   usuarioId: number;
 }
 
+/**
+ * Lista las existencias desde la vista `v_inventario_general`.
+ *
+ * Recibe: `filtros` con `q` (código, nombre o marca), categoría, `bajoStock` y
+ * paginación.
+ * Devuelve: `{ datos, meta }` con stock actual y mínimo, ubicación, precio de
+ * venta, vencimiento, proveedor y la marca `bajo_stock` que calcula la vista.
+ */
 export async function listar(filtros: FiltrosInventario) {
   const where = `($1::text is null or v.codigo ilike $1 or v.nombre ilike $1 or v.marca ilike $1)
              and ($2::text is null or v.categoria = $2)
@@ -67,6 +87,12 @@ export async function listar(filtros: FiltrosInventario) {
   };
 }
 
+/**
+ * Productos en o por debajo del stock mínimo (vista SQL).
+ *
+ * Devuelve: la lista con el faltante ya calculado y el proveedor al que
+ * conviene pedirle. Es la fuente de la alerta del panel.
+ */
 export async function bajoStock() {
   return consultar(
     `select producto_id, codigo, nombre, marca, categoria, stock_actual, stock_minimo,
@@ -75,6 +101,13 @@ export async function bajoStock() {
   );
 }
 
+/**
+ * Productos próximos a vencer según `dias_alerta_vencimiento` (vista SQL).
+ *
+ * Devuelve: código, nombre, marca, categoría, stock, fecha de vencimiento y
+ * días restantes. El umbral se configura en `parametro`, no está fijo en el
+ * código.
+ */
 export async function porVencer() {
   return consultar(
     `select codigo, nombre, marca, categoria, stock_actual,
@@ -84,6 +117,7 @@ export async function porVencer() {
   );
 }
 
+/** Filtros del kardex. */
 export interface FiltrosMovimientos {
   productoId?: number;
   tipo?: movimiento_tipo;
@@ -93,6 +127,18 @@ export interface FiltrosMovimientos {
   limite: number;
 }
 
+/**
+ * Kardex paginado.
+ *
+ * Recibe: `filtros` con producto, tipo de movimiento, rango de fechas y
+ * paginación.
+ * Devuelve: `{ datos, meta }`; cada movimiento trae tipo, cantidad, saldo
+ * resultante, origen (`compra`, `venta`, `devolucion`, …), la referencia al
+ * documento y el usuario que lo hizo.
+ *
+ * Se ordena del más reciente al más antiguo, que es como se lee un kardex en
+ * pantalla.
+ */
 export async function movimientos(filtros: FiltrosMovimientos) {
   const where = `($1::int is null or m.producto_id = $1)
              and ($2::movimiento_tipo is null or m.tipo = $2)
@@ -136,6 +182,18 @@ export async function movimientos(filtros: FiltrosMovimientos) {
   };
 }
 
+/**
+ * Actualiza los datos editables del inventario.
+ *
+ * Recibe: el id del producto y un objeto parcial con `stock_minimo` y/o
+ * `ubicacion` (una ubicación vacía se guarda como `null`).
+ * Devuelve: la fila de inventario resultante.
+ * Lanza: 404 si el producto no tiene registro de inventario y 400
+ * `SIN_CAMBIOS` si no vino nada.
+ *
+ * El stock actual no se toca acá a propósito: cambia solo con movimientos de
+ * kardex, para que el saldo siempre tenga un documento detrás.
+ */
 export async function actualizarInventario(
   productoId: number,
   cambios: { stock_minimo?: number; ubicacion?: string | null }
@@ -173,8 +231,17 @@ export async function actualizarInventario(
 
 /**
  * Registra un ingreso de mercadería (R3.1 y R3.2).
- * Debe ejecutarse dentro de una transacción: bloquea el inventario,
- * suma existencias y deja el movimiento en el kardex con su saldo.
+ *
+ * Recibe: el cliente de una transacción abierta y `datos` (items con producto,
+ * cantidad y costo opcional, más observación, origen, referencia y usuario).
+ * Devuelve: los movimientos de kardex creados (id, producto, cantidad y saldo).
+ * Lanza: 404 si algún producto no tiene fila de inventario.
+ *
+ * Debe ejecutarse dentro de una transacción: por cada item bloquea el
+ * inventario con `for update`, suma existencias, actualiza el último costo si
+ * vino y escribe el movimiento con el saldo resultante. Así dos ingresos
+ * simultáneos no pisan el mismo stock. El `origen` llega en `datos`; la ruta de
+ * ingresos lo llama con `ingreso`.
  */
 export async function registrarIngreso(cliente: pg.PoolClient, datos: DatosIngreso) {
   const movimientos: Array<{ id: number; producto_id: number; cantidad: number; saldo: number }> = [];

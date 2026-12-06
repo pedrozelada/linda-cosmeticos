@@ -1,3 +1,10 @@
+/**
+ * Módulo Reportes: cinco pestañas (ventas por día, ranking, compras,
+ * inventario y parámetros). Cada pestaña consulta su endpoint al activarse.
+ *
+ * El rango de fechas es compartido por las tres pestañas que lo usan; la de
+ * inventario es una foto del momento y la de parámetros no lleva fechas.
+ */
 import { useEffect, useState } from 'react';
 import { ErrorApi, api } from '../../api/cliente.ts';
 import type {
@@ -12,8 +19,10 @@ import { Aviso, SinResultados } from '../../componentes/ui.tsx';
 import { useSesion } from '../../sesion/contexto.tsx';
 import { bs, fechaCorta, isoHaceDias, numero } from '../../utils/formato.ts';
 
+/** Claves de las cinco pestañas del módulo. */
 type Pestana = 'ventas' | 'productos' | 'compras' | 'inventario' | 'parametros';
 
+/** Nombre visible de cada pestaña. */
 const PESTANAS: Array<{ clave: Pestana; nombre: string }> = [
   { clave: 'ventas', nombre: 'Ventas por día' },
   { clave: 'productos', nombre: 'Productos más vendidos' },
@@ -22,6 +31,7 @@ const PESTANAS: Array<{ clave: Pestana; nombre: string }> = [
   { clave: 'parametros', nombre: 'Parámetros' },
 ];
 
+/** Conteos por estado que se muestran en los KPIs de compras. */
 const ESTADOS_COMPRA: Array<{ clave: keyof ResumenCompras; nombre: string }> = [
   { clave: 'pendientes', nombre: 'Pendientes' },
   { clave: 'aprobadas', nombre: 'Aprobadas' },
@@ -29,8 +39,20 @@ const ESTADOS_COMPRA: Array<{ clave: keyof ResumenCompras; nombre: string }> = [
   { clave: 'anuladas', nombre: 'Anuladas' },
 ];
 
+/**
+ * Fecha de hoy en formato `AAAA-MM-DD`, que es el que acepta la API.
+ * Usa UTC (`toISOString`), igual que `isoHaceDias`, para que ambos extremos
+ * del rango se calculen con el mismo criterio.
+ */
 const hoy = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * Pantalla de reportes y parámetros.
+ *
+ * Recibe la sesión de `useSesion` (no tiene props).
+ * Renderiza: pestañas, filtros de fecha, el reporte activo y la edición de
+ * parámetros cuando hay permiso.
+ */
 export default function Reportes() {
   const { puede } = useSesion();
   const [pestana, setPestana] = useState<Pestana>('ventas');
@@ -47,6 +69,10 @@ export default function Reportes() {
   const [guardando, setGuardando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
+  // Pide el reporte de la pestaña activa; se rehace al cambiar rango o límite.
+  // Las respuestas tienen formas distintas por pestaña, por eso cada `set`
+  // hace su propio cast después de comprobar cuál se pidió.
+  // La bandera `activo` descarta respuestas viejas al cambiar de pestaña.
   useEffect(() => {
     let activo = true;
     setCargando(true);
@@ -86,6 +112,13 @@ export default function Reportes() {
     };
   }, [pestana, desde, hasta, limite]);
 
+  /**
+   * Guarda un parámetro del sistema.
+   *
+   * Envía el valor como texto; el servidor valida que los numéricos sean
+   * enteros. La respuesta trae el valor normalizado y se usa para actualizar
+   * la fila sin recargar toda la lista.
+   */
   async function guardarParametro(parametro: Parametro, valor: string) {
     setGuardando(parametro.clave);
     setError(null);
@@ -103,8 +136,10 @@ export default function Reportes() {
     }
   }
 
+  /** Totales del período para los KPIs; se calculan en el cliente sobre el día a día. */
   const totalVentas = ventas.reduce((suma, dia) => suma + dia.total, 0);
   const cantidadVentas = ventas.reduce((suma, dia) => suma + dia.cantidad_ventas, 0);
+  /** Altura de referencia de las barras; el `1` evita dividir por cero. */
   const maximo = Math.max(...ventas.map((dia) => dia.total), 1);
 
   return (

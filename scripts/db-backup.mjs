@@ -37,6 +37,7 @@ const TABLAS = [
 
 const SECUENCIAS = TABLAS.filter(({ tabla }) => tabla !== 'parametro').map(({ tabla }) => tabla);
 
+/** Convierte un valor de la base a un literal SQL seguro (comillas escapadas). */
 function literal(valor) {
   if (valor === null || valor === undefined) return 'null';
   if (typeof valor === 'boolean') return valor ? 'true' : 'false';
@@ -44,6 +45,7 @@ function literal(valor) {
   return `'${texto.replace(/'/g, "''")}'`;
 }
 
+/** Recorre las tablas en orden de claves foráneas y escribe el respaldo. */
 async function principal() {
   const { consultar, cerrar, modo } = await conectar();
 
